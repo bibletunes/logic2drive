@@ -648,6 +648,7 @@ final class Helfer {
     var geladen = false
     var speichernGesperrt = false
     var warnungen: [String: Double] = [:]
+    var gebremst: [String: (text: String, zeit: Double)] = [:]
     var herkunft: [UInt64: String] = [:]    // Datei-ID -> Name, unter dem das Paket zuerst gesehen wurde
     var angehalten = false      // nach einem eingesetzten Update: nichts Neues mehr anfangen, gleich wird neu gestartet
     var inLogic: [String: (erst: Double, zuletzt: Double)] = [:]    // Projektname -> wann hier in Logic offen gesehen
@@ -674,6 +675,57 @@ final class Helfer {
     /// Gesamtzeit, die der Mac seit dem Systemstart geschlafen hat (Nanosekunden).
     static func schlafzeit() -> Int64 {
         Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) - Int64(clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+    }
+
+    /// Der erste Teil eines Pfads, der da ist, aber kein Ordner: eine Datei oder ein Alias, wo ein Ordner sein
+    /// müsste. Eine Verknüpfung auf einen Ordner zählt als Ordner. nil heißt: Der Weg ist frei oder noch nicht da.
+    func imWeg(_ pfad: String) -> String? {
+        var p = ""
+        for teil in (pfad as NSString).pathComponents {
+            p = (p as NSString).appendingPathComponent(teil)
+            var ordner: ObjCBool = false
+            guard fm.fileExists(atPath: p, isDirectory: &ordner) else { return nil }
+            if !ordner.boolValue { return p }
+        }
+        return nil
+    }
+
+    /// Arbeits- und Sicherungsordner müssen sich anlegen lassen. Auf dem Mac Studio lag unter „Musik“ ein Alias
+    /// namens „Logic“, der auf den Schreibtisch zeigte (30.11.2026): Die Zip lag in Drive, das Original ließ sich
+    /// aber nicht in die Sicherung legen, und der Helfer versuchte es alle sechs Sekunden erneut. Steht so etwas
+    /// im Weg, weicht er auf „Musik / Logic2Drive“ aus und sagt es einmal. Nur dann: Ein Ordner, der bloß gerade
+    /// fehlt (eine Platte ist nicht angeschlossen), wird nicht ersetzt, sonst lägen Arbeitskopien an zwei Orten.
+    func pruefeOrdner() {
+        let basis = umgebung["LOGIC2DRIVE_AUSWEICH"] ?? heim + "/Music/Logic2Drive"     // die Variable ist für Tests
+        var hindernis: String?
+        func weiche(_ pfad: String, _ ersatz: String) -> String {
+            guard let h = imWeg(pfad) else { return pfad }
+            hindernis = hindernis ?? h
+            return ersatz
+        }
+        let arbeit = weiche(e.arbeitsordner, basis + "/In Arbeit")
+        let sicherung = weiche(e.sicherungsordner, basis + "/Sicherung")
+        guard let h = hindernis else { return }
+        let kurz = h.hasPrefix(heim + "/") ? "~" + String(h.dropFirst(heim.count)) : h
+        guard imWeg(arbeit) == nil, imWeg(sicherung) == nil else {
+            warne("ordner-blockiert", L("„\(kurz)“ ist eine Datei und kein Ordner. Logic2Drive kann dort keine Arbeitskopien und Sicherungen ablegen. Bitte benenne die Datei um."))
+            return
+        }
+        e.arbeitsordner = arbeit
+        e.sicherungsordner = sicherung
+        _ = sichereEinstellungen()
+        protokoll(L("Arbeitsordner: \(arbeit), Sicherungsordner: \(sicherung)"))
+        melde(L("„\(kurz)“ ist auf diesem Mac eine Datei und kein Ordner. Arbeitskopien und Sicherungen liegen deshalb unter „Musik / Logic2Drive“."))
+    }
+
+    /// Ein Fehler, der sich alle paar Sekunden wiederholt, steht beim ersten Mal im Protokoll und dann wieder nach
+    /// zehn Minuten oder wenn er sich ändert. Am Mac Studio waren es sonst 70 gleiche Zeilen in acht Minuten.
+    /// `kern` ist der Text ohne das, was bei jedem Versuch anders ist (Speicheradressen in der Fehlerbeschreibung).
+    func protokollGebremst(_ schluessel: String, kern: String, _ text: String) {
+        let t = jetzt()
+        if let g = gebremst[schluessel], g.text == kern, t - g.zeit < 600 { return }
+        gebremst[schluessel] = (kern, t)
+        protokoll(text)
     }
 
     func sichereEinstellungen() -> Bool {
@@ -871,6 +923,7 @@ final class Helfer {
             ladeSicht()
             try? fm.removeItem(atPath: datenOrdner + "/tmp")
             try? fm.createDirectory(atPath: datenOrdner + "/eingang", withIntermediateDirectories: true)
+            pruefeOrdner()
             try? fm.createDirectory(atPath: e.arbeitsordner, withIntermediateDirectories: true)
             protokoll(L("Logic2Drive \(helferVersion) gestartet. Beobachtet: \(e.ordner.joined(separator: ", "))"))
             raeumeSicherung()
@@ -1368,9 +1421,11 @@ final class Helfer {
             }
             pruefeStubwache(a.id)
         } catch {
-            aendere(a.id) { $0.stabil = 0; $0.problem = "\(error)"; $0.meldung = L("Aufräumen fehlgeschlagen: \(error)") }
-            protokoll(L("Aufräumen fehlgeschlagen (\(a.name)): \(error)"))
+            aendere(a.id) { $0.stabil = 0; $0.problem = "\(error)"; $0.meldung = L("Aufräumen fehlgeschlagen: \(error.localizedDescription)") }
+            protokollGebremst("aufraeumen:\(a.id)", kern: error.localizedDescription, L("Aufräumen fehlgeschlagen (\(a.name)): \(error)"))
             warne("aufraeumen:\(a.id)", L("„\(a.name)“ liegt als Zip in Drive, das Paket ließ sich aber nicht wegräumen."))
+            // Steht inzwischen etwas im Weg des Sicherungsordners, weicht der nächste Versuch aus.
+            pruefeOrdner()
         }
     }
 

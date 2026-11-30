@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.8.1",
+    "datum": "2026-11-30",
+    "de": [
+      "Liegt im Ordner „Musik“ eine Datei oder ein Alias namens „Logic“, konnte Logic2Drive seine Arbeitskopien und Sicherungen nicht ablegen und versuchte es endlos weiter. Jetzt erkennt es das beim Start, weicht auf „Musik / Logic2Drive“ aus und sagt es dir einmal."
+    ],
+    "en": [
+      "If the Music folder holds a file or an alias called “Logic”, Logic2Drive could not store its working copies and backups and kept trying forever. It now notices this at launch, switches to “Music / Logic2Drive” and tells you once."
+    ],
+    "fr": [
+      "Si le dossier Musique contient un fichier ou un alias nommé « Logic », Logic2Drive ne pouvait pas ranger ses copies de travail et ses sauvegardes et réessayait sans fin. Il le détecte maintenant au démarrage, passe à « Musique / Logic2Drive » et te le dit une fois."
+    ],
+    "ar": [
+      "إذا وُجد في مجلد الموسيقى ملف أو اختصار باسم «Logic»، لم يكن Logic2Drive يستطيع حفظ نسخ العمل والنسخ الاحتياطية وظلّ يحاول بلا نهاية. الآن يكتشف ذلك عند التشغيل، وينتقل إلى «الموسيقى / Logic2Drive» ويخبرك مرة واحدة."
+    ],
+    "fa": [
+      "اگر در پوشه‌ی Music فایلی یا میان‌بری به نام «Logic» باشد، Logic2Drive نمی‌توانست نسخه‌های کاری و پشتیبانش را ذخیره کند و بی‌پایان دوباره تلاش می‌کرد. حالا هنگام شروع این را تشخیص می‌دهد، به «Music / Logic2Drive» می‌رود و یک بار به تو خبر می‌دهد."
+    ]
+  },
+  {
     "version": "0.8.0",
     "datum": "2026-11-26",
     "de": [

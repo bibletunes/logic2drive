@@ -3,7 +3,7 @@
 A small macOS menu bar app that keeps Logic Pro projects in Google Drive as
 zip files, and opens those zips in Logic with a double-click.
 
-**Status: early version (0.8.0). It has been tested on one Mac with test
+**Status: early version (0.8.1). It has been tested on one Mac with test
 projects and runs on a second one with real projects since 25 Nov 2026. Read "Known limitations" and "Not yet
 tested" before you rely on it.**
 
@@ -66,6 +66,14 @@ packing and unpacking so that nobody has to think about it.
   (10 minutes by default), it is packed again and the zip in Drive is
   replaced. The previous zip is copied to the backup folder first and kept
   for 14 days.
+- **Folders in the way:** working copies live in `~/Music/Logic/In Arbeit`,
+  backups in `~/Music/Logic/Logic2Drive Sicherung`. If a file stands where
+  one of these folders has to be (seen 30 Nov 2026: an alias called `Logic`
+  in the Music folder), Logic2Drive switches to `~/Music/Logic2Drive` at
+  launch, writes the new folders to its settings and says so once. A folder
+  that is merely missing (a disk that is not connected) is not replaced.
+  An error that repeats every few seconds is written to the log once and
+  then again after ten minutes.
 - **Conflicts:** if the zip in Drive changed in the meantime, nothing is
   overwritten. Your version is placed next to it as
   `Name – Stand <first name> dd.MM. HH.mm.logicx.zip`.
@@ -381,6 +389,12 @@ the code. Somebody has to be at the Mac for both:
   inside an MP3 is only found when it is heavy: Apple's decoder caps at
   full scale and the encoder rounds the flat tops away.
   Music with drums was only tested with a generated beat.
+- The folder check of 0.8.1 with a real Finder alias and with a job that is
+  already stuck: it ran in a test folder with a plain file in the way (the
+  app switched folders and said so once, also after a restart), with
+  nothing in the way, with a missing volume, with the fallback blocked too,
+  with a symbolic link to a folder and with only the backup folder blocked.
+  The quieter log was not run.
 - The welcome window on a fresh Mac, and on a Mac without Google Drive.
 - The French, Arabic and Farsi translations have not been read by native
   speakers. Right-to-left layout has only been looked at as a rendered image.

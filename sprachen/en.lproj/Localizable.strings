@@ -948,3 +948,8 @@
 "„%@“ geprüft: jetzt ohne Auffälligkeiten." = "Checked “%@”: nothing unusual now.";
 "Bounces nach dem Export prüfen" = "Check Bounces After Export";
 "Liegt nach einem Bounce eine neue Audiodatei in deinem Drive-Ordner, prüft Logic2Drive sie und meldet, wenn der Jingle viel lauter oder leiser ist als der Rest, wenn eine Pause von mehr als vier Sekunden drin ist oder wenn der Ton übersteuert oder aussetzt." = "When a new audio file appears in your Drive folder after a bounce, Logic2Drive checks it and tells you if the jingle is much louder or quieter than the rest, if there is a pause of more than four seconds, or if the sound clips or drops out.";
+
+/* Ausweichordner (0.8.1) */
+"„%@“ ist eine Datei und kein Ordner. Logic2Drive kann dort keine Arbeitskopien und Sicherungen ablegen. Bitte benenne die Datei um." = "“%@” is a file, not a folder. Logic2Drive cannot keep working copies and backups there. Please rename the file.";
+"Arbeitsordner: %@, Sicherungsordner: %@" = "Working folder: %@, backup folder: %@";
+"„%@“ ist auf diesem Mac eine Datei und kein Ordner. Arbeitskopien und Sicherungen liegen deshalb unter „Musik / Logic2Drive“." = "“%@” is a file on this Mac, not a folder. Working copies and backups are therefore kept in “Music / Logic2Drive”.";
