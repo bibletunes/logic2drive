@@ -297,6 +297,7 @@ zsh -f test/update.sh <work folder>   # updater, about 3 minutes, needs a Develo
 python3 test/texte.py                 # translations complete?
 zsh -f test/namen.sh <work folder>    # naming rule, about 2 minutes, no Drive, no Logic
 zsh -f test/ungepackt.sh <work folder>   # unpacked projects, about 1 minute, no Drive, no Logic
+zsh -f test/ungepackt-drive.sh <work folder>   # unpacked projects in real Drive, about 15 minutes, opens Logic
 zsh -f test/pruefung.sh               # bounce check on generated audio, needs ffmpeg
 zsh -f test/installation.sh <work folder>   # installer file, about 3 minutes, no Logic
 zsh -f test/starten.sh                # the full run, see below
@@ -451,19 +452,23 @@ the code. Somebody has to be at the Mac for both:
   nothing in the way, with a missing volume, with the fallback blocked too,
   with a symbolic link to a folder and with only the backup folder blocked.
   The quieter log was not run.
-- Unpacked projects (0.9.0) with real Google Drive. `test/ungepackt.sh`
-  passes (55 of 55) in a local folder, also with a real 100 MB archive file
-  from Drive: by hand (archive file, package, names with suffix, taken name,
-  error cases, umlaut) and the automatic way with `--lauf` (zip appears,
-  `Aussortiert` is skipped, nothing happens with the switch off). Not seen:
-  an upload confirmation and the archive file moving to the backup folder,
-  a real placeholder being downloaded by hand, the window with real drag and
-  drop and the open panel (only rendered), opening the new zip while its
-  packing job still waits, and what Drive on the Mac that saved the
-  package does once another Mac moves the archive file away. Packing clean
-  packages that were never open here has only been checked as code; on a
-  Mac where Drive uploads packages normally, every Mac that has the package
-  as a folder may now pack it.
+- Unpacked projects (0.9.0). `test/ungepackt.sh` passes (55 of 55) in a
+  local folder, also with a real 100 MB archive file from Drive.
+  `test/ungepackt-drive.sh` ran once in real Google Drive with Logic
+  (2026-12-01, macOS 27): an archive file is packed automatically and moves
+  to the backup folder after the upload is confirmed; a freshly saved one
+  waits; packing by hand, opening the new zip at once, the archive file
+  moving away while the project is open, and putting the changed project
+  back all worked, with no second version. 20 of 21 checks passed; the
+  last one timed out because Drive took six minutes to confirm the replaced
+  zip, after which the job finished cleanly. Not seen: packing a package
+  that Drive reports as cleanly uploaded and that was never open here (on
+  the test Mac Drive never reports a new package as uploaded, so the old
+  rule packed it); a real placeholder being downloaded by hand; the window
+  with real drag and drop and the open panel (only rendered); and what
+  Drive on the Mac that saved the package does once another Mac moves the
+  archive file away. On a Mac where Drive uploads packages normally, every
+  Mac that has the package as a folder may now pack it.
 - The welcome window on a fresh Mac, and on a Mac without Google Drive.
 - The French, Arabic and Farsi translations have not been read by native
   speakers. Right-to-left layout has only been looked at as a rendered image.
