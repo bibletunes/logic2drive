@@ -28,6 +28,8 @@ let datenOrdner = umgebung["LOGIC2DRIVE_DATEN"] ?? heim + "/Library/Application 
 let logicID = "com.apple.logic10"
 let datalessFlag: UInt32 = 0x40000000
 let still = umgebung["LOGIC2DRIVE_STILL"] == "1"
+/// Aus für `--packe-ungepackt`: Dort ist die erste Zeile auf stdout das Ergebnis, das Protokoll steht nur in der Datei.
+var protokollAufStdout = true
 
 struct HelferFehler: Error, CustomStringConvertible {
     let description: String
@@ -46,7 +48,7 @@ func protokoll(_ t: String) {
     protokollSperre.lock()
     defer { protokollSperre.unlock() }
     // Die werfenden Varianten: Eine volle Platte darf den Helfer nicht beenden.
-    try? FileHandle.standardOutput.write(contentsOf: Data(zeile.utf8))
+    if protokollAufStdout { try? FileHandle.standardOutput.write(contentsOf: Data(zeile.utf8)) }
     let pfad = datenOrdner + "/protokoll.log"
     if let h = FileHandle(forWritingAtPath: pfad) {
         _ = try? h.seekToEnd()
@@ -454,6 +456,30 @@ func istTar(_ p: String) -> Bool {
     return d == Data("ustar".utf8)
 }
 
+/// Projektname aus dem Namen eines Pakets oder einer Archiv-Datei: alles vor dem letzten „.logicx“. Was danach
+/// kommt, fällt weg („Name.logicx.pkgf“, „Name.logicx-Mac Studio“). nil heißt: kein Logic-Projekt.
+func projektNameAus(_ dateiname: String) -> String? {
+    if let r = dateiname.range(of: ".logicx", options: [.backwards, .caseInsensitive]) {
+        let n = String(dateiname[..<r.lowerBound])
+        return n.isEmpty ? nil : n
+    }
+    if dateiname.lowercased().hasSuffix(".pkgf"), dateiname.count > 5 { return String(dateiname.dropLast(5)) }
+    return nil
+}
+
+/// Schalter „Ungepackte Projekte automatisch einpacken“ (Vorgabe ein). LOGIC2DRIVE_UNGEPACKT_AUTO=0|1 ist für Tests:
+/// Die Testläufe sollen die Einstellungen der App nicht anfassen.
+func ungepacktAutoEin() -> Bool {
+    if let v = umgebung["LOGIC2DRIVE_UNGEPACKT_AUTO"] { return v == "1" }
+    return UserDefaults.standard.object(forKey: "ungepacktAuto") as? Bool ?? true
+}
+
+/// Ergebnis von „Ungepacktes Projekt einpacken“: mit Zip erfolgreich, sonst steht in `text` der Grund.
+struct EinpackErgebnis {
+    var zip: String?
+    var text: String
+}
+
 // MARK: - Einstellungen und Zustand
 
 struct Einstellungen: Codable {
@@ -566,6 +592,11 @@ struct Auftrag: Codable {
     var stabil = 0
     var abweichung = 0
     var konflikt = false
+    // Ablage aus einer Archiv-Datei (0.9.0): `paket` ist dann die Datei, die Drive aus einem ungepackt
+    // hochgeladenen Paket macht. Größe und Änderungszeit erkennen sie wieder, bevor sie weggeräumt wird.
+    var archiv: Bool?
+    var archivGroesse: Int64?
+    var archivDatum: Double?
 }
 
 extension Auftrag {
@@ -610,6 +641,9 @@ extension Auftrag {
         pauseBis = try c.decodeIfPresent(Double.self, forKey: .pauseBis)
         lesefehlerSeit = try c.decodeIfPresent(Double.self, forKey: .lesefehlerSeit)
         konflikt = try c.decodeIfPresent(Bool.self, forKey: .konflikt) ?? false
+        archiv = try c.decodeIfPresent(Bool.self, forKey: .archiv)
+        archivGroesse = try c.decodeIfPresent(Int64.self, forKey: .archivGroesse)
+        archivDatum = try c.decodeIfPresent(Double.self, forKey: .archivDatum)
     }
 }
 
@@ -650,6 +684,9 @@ final class Helfer {
     var warnungen: [String: Double] = [:]
     var gebremst: [String: (text: String, zeit: Double)] = [:]
     var herkunft: [UInt64: String] = [:]    // Datei-ID -> Name, unter dem das Paket zuerst gesehen wurde
+    var nurNeueRegel = Set<String>()        // Kandidaten, die nur der Schalter „Ungepackte Projekte …“ zulässt
+    var archivVerworfen: [String: String] = [:]     // Archiv-Datei -> Stand, mit dem sie nicht automatisch einzupacken war
+    var paketUebersprungen = Set<String>()  // Pakete, neben denen ihre Zip schon liegt (nur einmal protokollieren)
     var angehalten = false      // nach einem eingesetzten Update: nichts Neues mehr anfangen, gleich wird neu gestartet
     var inLogic: [String: (erst: Double, zuletzt: Double)] = [:]    // Projektname -> wann hier in Logic offen gesehen
     var letzteLogicSicht = 0.0
@@ -1054,8 +1091,10 @@ final class Helfer {
             // Dazwischen nur die Pakete ansehen, die gerade auf das Einpacken warten.
             for p in Array(kandidaten.keys) {
                 var g = Set<String>()
-                if let s = info(p), istOrdner(s), !istDataless(s) { pruefeKandidat(p, &g) }
-                if !g.contains(p) { kandidaten[p] = nil }
+                if let s = info(p), !istDataless(s) {
+                    if istOrdner(s) { pruefeKandidat(p, &g) } else if istDatei(s) { pruefeArchivKandidat(p, s, &g) }
+                }
+                if !g.contains(p) { kandidaten[p] = nil; nurNeueRegel.remove(p) }
             }
         }
         for id in auftraege.map(\.id) {
@@ -1135,20 +1174,81 @@ final class Helfer {
 
     func scan() {
         var gefunden = Set<String>()
-        for r in e.ordner { geh(r, &gefunden) }
+        for r in e.ordner { geh(r, &gefunden, auto: ungepacktAutoEin()) }
         for k in kandidaten.keys where !gefunden.contains(k) { kandidaten[k] = nil }
+        nurNeueRegel.formIntersection(kandidaten.keys)
     }
 
-    func geh(_ d: String, _ g: inout Set<String>) {
+    func geh(_ d: String, _ g: inout Set<String>, auto: Bool) {
         guard let namen = try? fm.contentsOfDirectory(atPath: d) else { return }
         for n in namen where !n.hasPrefix(".") {
             let p = d + "/" + n
-            guard let s = info(p), istOrdner(s), !istDataless(s) else { continue }
-            if n.lowercased().hasSuffix(".logicx") {
-                pruefeKandidat(p, &g)
-            } else {
-                geh(p, &g)
+            // Platzhalter (dataless) werden nie angefasst: Schon das Lesen lädt sie herunter.
+            guard let s = info(p), !istDataless(s) else { continue }
+            let klein = n.lowercased()
+            if istOrdner(s) {
+                if klein.hasSuffix(".logicx") {
+                    pruefeKandidat(p, &g)
+                } else if !(auto && klein == "aussortiert") {
+                    // In „Aussortiert“ liegen bewusst abgelegte Altstände. Bei eingeschaltetem Schalter packt der
+                    // Helfer dort nichts von selbst ein, von Hand geht es trotzdem.
+                    geh(p, &g, auto: auto)
+                }
+            } else if auto, istDatei(s), klein.hasSuffix(".logicx"), s.st_size > 0 {
+                pruefeArchivKandidat(p, s, &g)
             }
+        }
+    }
+
+    /// Liegt der Pfad unterhalb eines Ordners namens „Aussortiert“ (Groß/Klein egal)? Gezählt ab dem beobachteten Ordner.
+    func imAussortiert(_ p: String) -> Bool {
+        let rel = e.ordner.first { p.hasPrefix($0 + "/") }.map { String(p.dropFirst($0.count + 1)) } ?? p
+        return rel.split(separator: "/").dropLast().contains { $0.lowercased() == "aussortiert" }
+    }
+
+    /// Eine Archiv-Datei im beobachteten Ordner: Drive hat ein ungepackt hochgeladenes Paket als tar abgelegt, und auf
+    /// diesem Mac ist es als einzelne Datei „Name.logicx“ geladen. Logic kann sie nicht öffnen. Sie wird zur Zip,
+    /// sobald sie `stabilSekunden` unverändert ist. Nur bei eingeschaltetem Schalter, nie für Platzhalter.
+    func pruefeArchivKandidat(_ p: String, _ s: stat, _ g: inout Set<String>) {
+        guard ungepacktAutoEin(), !imAussortiert(p), istDatei(s), !istDataless(s), s.st_size > 0 else { return }
+        if auftraege.contains(where: { $0.art == "ablage" && $0.paket == p }) { return }
+        let stand = "\(s.st_size)|\(s.st_mtimespec.tv_sec).\(s.st_mtimespec.tv_nsec)"
+        if archivVerworfen[p] == stand { return }
+        guard istTar(p) else { return }
+        let datei = letzter(p)
+        guard let name = projektNameAus(datei) else { return }
+        // Liegt die Zip schon daneben, hat ein anderer Mac (oder ein früherer Durchlauf) das Projekt eingepackt.
+        // Von selbst entsteht dann keine zweite Fassung; von Hand geht es.
+        let zip = (p as NSString).deletingLastPathComponent + "/" + sichererName(name) + ".logicx.zip"
+        if info(zip) != nil {
+            archivVerworfen[p] = stand
+            protokoll(L("\(datei) liegt ungepackt im Drive-Ordner, die Zip daneben gibt es schon. Ich packe es nicht noch einmal ein."))
+            return
+        }
+        g.insert(p)
+        let t = jetzt()
+        guard let k = kandidaten[p], k.abdruck == stand else {
+            kandidaten[p] = (stand, t)
+            protokoll(L("Ungepacktes Projekt erkannt: \(datei)"))
+            return
+        }
+        // Die Änderungszeit der Archiv-Datei ist die des letzten Sicherns auf dem Mac, der das Projekt ungepackt
+        // abgelegt hat (gemessen 01.12.2026). Ob es dort noch in Logic offen ist, sieht dieser Mac nicht, und nach
+        // dem Einpacken verschwindet das Paket auch dort aus dem Drive-Ordner. Deshalb wartet der automatische Weg
+        // hier zwölfmal so lange wie sonst (in der Vorgabe eine Stunde seit dem letzten Sichern). Von Hand geht es sofort.
+        guard t - k.seit >= e.stabilSekunden, t - aenderungszeit(s) >= e.stabilSekunden * 12 else { return }
+        guard driveNichtBereit() == nil, let offen = offeneDokumente(frisch: true) else { return }
+        if offenIn(offen, datei, name) {
+            kandidaten[p] = (stand, t)
+            return
+        }
+        kandidaten[p] = nil
+        do {
+            _ = try packeArchivDatei(p, name: name, beobachtet: true)
+        } catch {
+            archivVerworfen[p] = stand      // erst ein neuer Stand der Datei wird wieder versucht
+            protokoll(L("Ungepacktes Projekt nicht eingepackt (\(datei)): \(error)"))
+            warne("archiv:\(p)", L("„\(name)“ liegt ungepackt in Google Drive und ließ sich nicht einpacken: \(error)"))
         }
     }
 
@@ -1161,16 +1261,40 @@ final class Helfer {
             a.art == "ablage" && a.paket.map { ($0 as NSString).deletingLastPathComponent } == ordner
                 && (a.name == voll || (ino != nil && a.paketInode == ino))
         }) { return }
+        let auto = ungepacktAutoEin()
+        if auto && imAussortiert(p) { kandidaten[p] = nil; return }
         guard istProjekt(p), let st = uploadStand(p) else { return }
         let sauber = st.hoch && !st.laedt && st.fehler == nil
         var vorab: Abdruck?
-        if sauber && kandidaten[p] == nil {
+        if sauber && (kandidaten[p] == nil || (nurNeueRegel.contains(p) && !auto)) {
             // Liegt normal in der Cloud. Eingepackt wird es trotzdem, wenn HIER daran gearbeitet wurde: in Logic
             // offen gesehen und seitdem (oder kurz davor) gespeichert. So bleibt das Archiv liegen, und ein Mac,
             // der ein Projekt nur herunterlädt, packt nicht mit. Wer den Upload gerade noch laufen sah, hat das
             // Paket schon als Kandidaten und kommt gar nicht erst hierher.
-            guard let sicht = inLogic[dokName(voll)], let a = abdruck(p), a.neueste > sicht.erst - 600 else { return }
-            vorab = a
+            if let sicht = inLogic[dokName(voll)], let a = abdruck(p), a.neueste > sicht.erst - 600 {
+                vorab = a
+                nurNeueRegel.remove(p)
+            } else if auto {
+                // Mit dem Schalter „Ungepackte Projekte automatisch einpacken“ (0.9.0) wird auch ein Paket eingepackt,
+                // das hier nie in Logic offen war. Joshua, 01.12.2026: Projekte, die entstanden, bevor Logic2Drive
+                // auf dem Mac lief, blieben ungepackt in Drive liegen; Sören konnte „Episode_17“ nicht öffnen, weil
+                // es bei ihm als Dokument ankam. Ein Paket ist nur auf dem Mac ein Ordner, der es gespeichert hat,
+                // die anderen sehen Drives Archiv. Liegt die Zip schon daneben, packt dieser Weg nichts ein: Sonst
+                // entstünde aus einem Original, das nach dem Öffnen der Zip liegen blieb, eine zweite Fassung.
+                if info(ordner + "/" + sichererName(voll) + ".logicx.zip") != nil {
+                    if paketUebersprungen.insert(p).inserted {
+                        protokoll(L("\(letzter(p)) liegt ungepackt im Drive-Ordner, die Zip daneben gibt es schon. Ich packe es nicht noch einmal ein."))
+                    }
+                    kandidaten[p] = nil
+                    nurNeueRegel.remove(p)
+                    return
+                }
+                if kandidaten[p] == nil { nurNeueRegel.insert(p) }
+            } else {
+                kandidaten[p] = nil
+                nurNeueRegel.remove(p)
+                return
+            }
         }
         g.insert(p)
         if let ino, herkunft[ino] == nil { herkunft[ino] = voll }
@@ -1192,9 +1316,13 @@ final class Helfer {
             kandidaten[p] = (a.hash, t)     // die Ruhezeit beginnt erst nach dem Schließen
             return
         }
-        if sauber { protokoll(L("\(letzter(p)) liegt schon in der Cloud und wird trotzdem eingepackt, weil hier daran gearbeitet wurde")) }
+        if sauber {
+            protokoll(nurNeueRegel.contains(p) ? L("\(letzter(p)) lag ungepackt in Google Drive und wird eingepackt")
+                                               : L("\(letzter(p)) liegt schon in der Cloud und wird trotzdem eingepackt, weil hier daran gearbeitet wurde"))
+        }
         uebernimm(p, abdruck: a, basis: basis, stub: stub, inode: ino)
         kandidaten[p] = nil
+        nurNeueRegel.remove(p)
     }
 
     func ohneZaehler(_ name: String) -> String {
@@ -1322,7 +1450,10 @@ final class Helfer {
         return (voll, nil)
     }
 
-    func uebernimm(_ p: String, abdruck a: Abdruck, basis: String, stub: String?, inode: UInt64?) {
+    /// Packt ein Paket im beobachteten Ordner ein und legt den Ablage-Auftrag an. Liefert die Zip oder den Fehler.
+    /// `vonHand`: Der Fehler steht dann im Fenster, eine zusätzliche Mitteilung wäre doppelt.
+    @discardableResult
+    func uebernimm(_ p: String, abdruck a: Abdruck, basis: String, stub: String?, inode: UInt64?, vonHand: Bool = false) -> Result<String, Error> {
         let ordner = (p as NSString).deletingLastPathComponent
         do {
             // Zip und oberster Ordner darin tragen den sicheren Namen. Der Auftrag behält den ursprünglichen:
@@ -1350,17 +1481,259 @@ final class Helfer {
             protokoll(L("Eingepackt: \(basis) -> \(letzter(ziel)), \(z.groesse) Byte"))
             meldeNamen(basis, sicher)
             sichere()
+            return .success(ziel)
         } catch {
             protokoll(L("Einpacken fehlgeschlagen (\(basis)): \(error)"))
             // Hat Drive das Paket beim Packen umbenannt, ist das kein Fehler für den Nutzer: Der nächste Scan versucht es neu.
-            if let s = info(p), istOrdner(s), abdruck(p)?.hash == a.hash {
+            if !vonHand, let s = info(p), istOrdner(s), abdruck(p)?.hash == a.hash {
                 warne("packen:\(p)", L("„\(basis)“ ließ sich nicht einpacken: \(error)"))
             }
             kandidaten[p] = nil
+            return .failure(error)
+        }
+    }
+
+    // MARK: Ungepackte Projekte (0.9.0)
+
+    /// Macht aus einem ungepackten Projekt eine Zip daneben: aus einem Paket-Ordner, aus Drives Archiv-Datei
+    /// (tar, auf anderen Macs eine einzelne Datei „Name.logicx“) oder, nur von Hand, aus einem Platzhalter, der
+    /// dafür geladen wird. Im beobachteten Ordner entsteht ein Ablage-Auftrag: Das Original kommt erst nach dem
+    /// bestätigten Upload der Zip in den Sicherungsordner. Außerhalb bleibt es unangetastet.
+    /// `auftragErlaubt` ist aus, wenn eine andere Instanz die Aufträge führt (Kommandozeile neben der laufenden App).
+    func packeUngepackt(_ eingabe: String, vonHand: Bool, auftragErlaubt: Bool = true) -> EinpackErgebnis {
+        lade()
+        var pfad = eingabe
+        while pfad.count > 1 && pfad.hasSuffix("/") { pfad.removeLast() }
+        let datei = letzter(pfad)
+        do {
+            guard let s = info(pfad) else { throw HelferFehler(L("„\(datei)“ ist nicht da.")) }
+            guard istOrdner(s) || istDatei(s) else { throw HelferFehler(L("„\(datei)“ ist eine Verknüpfung. Nimm bitte das Projekt selbst.")) }
+            guard let name = projektNameAus(datei) else {
+                throw HelferFehler(L("„\(datei)“ ist kein Logic-Projekt. Erwartet wird ein Paket „Name.logicx“ oder die Datei, die Google Drive daraus macht."))
+            }
+            if auftraege.contains(where: { $0.art == "ablage" && $0.paket == pfad }) {
+                throw HelferFehler(L("„\(name)“ wird gerade schon eingepackt."))
+            }
+            guard let offen = offeneDokumente(frisch: true) else {
+                throw HelferFehler(L("Ich kann Logic gerade nicht abfragen. Schließ das Projekt in Logic oder beende Logic und versuch es dann noch einmal."))
+            }
+            if offenIn(offen, datei, name) { throw HelferFehler(L("„\(name)“ ist gerade in Logic offen. Schließ es dort zuerst.")) }
+            let imOrdner = e.ordner.contains { pfad.hasPrefix($0 + "/") }
+            let beobachtet = auftragErlaubt && imOrdner
+            let bleibt = imOrdner ? L("Das Original bleibt liegen, weil gerade eine andere Instanz von Logic2Drive die Aufträge führt.")
+                                  : L("Das Original bleibt liegen, weil Logic2Drive diesen Ordner nicht beobachtet.")
+            if istOrdner(s) {
+                guard datei.lowercased().hasSuffix(".logicx") else {
+                    throw HelferFehler(L("„\(datei)“ ist kein Logic-Projekt. Erwartet wird ein Paket „Name.logicx“ oder die Datei, die Google Drive daraus macht."))
+                }
+                // Vollständig geladenes Paket: wie beim automatischen Einpacken.
+                if !istDataless(s), istProjekt(pfad), let a = abdruck(pfad), !a.hatDataless {
+                    if a.hatLink { throw HelferFehler(L("„\(name)“ enthält Verknüpfungen, die ich nicht übernehme.")) }
+                    let sicher = sichererName(name)
+                    if beobachtet {
+                        let (basis, stub) = basisUndStub(pfad)
+                        kandidaten[pfad] = nil
+                        nurNeueRegel.remove(pfad)
+                        let ziel = try uebernimm(pfad, abdruck: a, basis: basis, stub: stub, inode: UInt64(s.st_ino), vonHand: true).get()
+                        return EinpackErgebnis(zip: ziel, text: ergebnisText(basis, ziel: ziel, original: L("Sobald die Zip hochgeladen ist, kommt das Paket in den Sicherungsordner.")))
+                    }
+                    let z = try packen(pfad, wurzel: sicher + ".logicx")
+                    defer { try? fm.removeItem(atPath: z.ordner) }
+                    let (ziel, _) = try legeDaneben(z, ordner: (pfad as NSString).deletingLastPathComponent, sicher: sicher)
+                    protokoll(L("Eingepackt: \(name) -> \(letzter(ziel)), \(z.groesse) Byte"))
+                    return EinpackErgebnis(zip: ziel, text: ergebnisText(name, ziel: ziel, original: bleibt))
+                }
+                guard vonHand else { throw HelferFehler(L("„\(name)“ ist nicht geladen.")) }
+                return try ladePlatzhalter(pfad, name: name, beobachtet: beobachtet, bleibt: bleibt)
+            }
+            // Eine einzelne Datei: Drives Archiv oder ein Platzhalter davon.
+            if istDataless(s) {
+                guard vonHand else { throw HelferFehler(L("„\(name)“ ist nicht geladen.")) }
+            } else if s.st_size == 0 {
+                throw HelferFehler(L("„\(datei)“ ist leer (0 Byte). So eine Datei legt Google Drive neben ein Paket, ein Projekt steckt nicht darin."))
+            } else if !istTar(pfad) {
+                throw HelferFehler(L("„\(datei)“ ist weder ein Logic-Projekt noch ein Archiv von Google Drive."))
+            }
+            return try packeArchivDatei(pfad, name: name, beobachtet: beobachtet, bleibt: bleibt)
+        } catch {
+            protokoll(L("Nicht eingepackt (\(datei)): \(error)"))
+            return EinpackErgebnis(zip: nil, text: "\(error)")
+        }
+    }
+
+    /// Ein Satz für das Fenster: was entstanden ist und was mit dem Original passiert.
+    func ergebnisText(_ name: String, ziel: String, original: String) -> String {
+        let zip = letzter(ziel)
+        let erwartet = sichererName(name) + ".logicx.zip"
+        let wie = zip == erwartet ? L("„\(name)“ ist jetzt eine Zip.")
+                                  : L("„\(name)“ ist jetzt eine Zip. Der Name war schon vergeben, sie heißt „\(zip)“.")
+        return wie + " " + original
+    }
+
+    /// Legt die geprüfte Zip neben das Original. Ist der Name belegt, entsteht eine eigene Fassung; nichts wird überschrieben.
+    func legeDaneben(_ z: Gepackt, ordner: String, sicher: String) throws -> (ziel: String, belegt: Bool) {
+        var ziel = "\(ordner)/\(sicher).logicx.zip"
+        let belegt = info(ziel) != nil
+        if belegt { ziel = freierPfad(ordner, stamm: standStamm(sicher), endung: ".logicx.zip") }
+        try verschiebe(z.pfad, nach: ziel)
+        return (ziel, belegt)
+    }
+
+    /// Packt Drives Archiv aus und baut daraus eine geprüfte Zip. `w` ist ein eigener Arbeitsordner unter tmp.
+    func packeAusArchiv(_ tar: String, arbeit w: String, wurzel: String) throws -> Gepackt {
+        let aus = w + "/aus"
+        try fm.createDirectory(atPath: aus, withIntermediateDirectories: false)
+        // Pfade nach außen und Schreiben durch Verknüpfungen lehnt tar von sich aus ab. Verknüpfungen im Inhalt
+        // lehnt die Prüfung danach ab, wie beim Öffnen einer Zip.
+        let r = lauf("/usr/bin/tar", ["-xf", tar, "-C", aus])
+        if r.code != 0 { throw HelferFehler(L("Entpacken fehlgeschlagen: \(r.text.prefix(160))")) }
+        guard let a = abdruck(aus) else { throw HelferFehler(L("Das Archiv ließ sich nicht lesen")) }
+        if a.hatLink { throw HelferFehler(L("Das Archiv enthält Verknüpfungen, die ich nicht übernehme")) }
+        guard let projekt = findeProjekt(aus) else { throw HelferFehler(L("Im Archiv steckt kein Logic-Projekt")) }
+        return try packen(projekt, wurzel: wurzel)
+    }
+
+    /// Archiv-Datei -> Zip daneben. Im beobachteten Ordner mit Ablage-Auftrag, der die Datei nach dem bestätigten
+    /// Upload in den Sicherungsordner legt.
+    func packeArchivDatei(_ p: String, name: String, beobachtet: Bool, bleibt: String = "") throws -> EinpackErgebnis {
+        let w = datenOrdner + "/tmp/" + UUID().uuidString
+        try fm.createDirectory(atPath: w, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: w) }
+        // Kopie, Auspacken, Projektkopie und Zip liegen gleichzeitig auf der Platte.
+        if let s = info(p), freierPlatz(datenOrdner) < Int64(s.st_size) * 4 + 500_000_000 { throw HelferFehler(L("Zu wenig freier Speicher")) }
+        let kopie = w + "/archiv.tar"
+        let r = lauf("/usr/bin/ditto", [p, kopie])        // lädt die Datei bei Bedarf herunter
+        if r.code != 0 { throw HelferFehler(L("Laden fehlgeschlagen: \(r.text.prefix(160))")) }
+        guard let k = info(kopie), istDatei(k), k.st_size > 0, istTar(kopie) else {
+            throw HelferFehler(L("„\(letzter(p))“ ist weder ein Logic-Projekt noch ein Archiv von Google Drive."))
+        }
+        // Größe und Änderungszeit NACH dem Laden: Daran wird die Datei vor dem Wegräumen wiedererkannt.
+        guard let stand = info(p), istDatei(stand), stand.st_size == k.st_size else {
+            throw HelferFehler(L("„\(letzter(p))“ hat sich beim Laden geändert. Versuch es gleich noch einmal."))
+        }
+        let sicher = sichererName(name)
+        let z = try packeAusArchiv(kopie, arbeit: w, wurzel: sicher + ".logicx")
+        defer { try? fm.removeItem(atPath: z.ordner) }
+        guard let nachher = info(p), nachher.st_size == stand.st_size, aenderungszeit(nachher) == aenderungszeit(stand) else {
+            throw HelferFehler(L("„\(letzter(p))“ hat sich beim Einpacken geändert. Versuch es gleich noch einmal."))
+        }
+        let ordner = (p as NSString).deletingLastPathComponent
+        let (ziel, belegt) = try legeDaneben(z, ordner: ordner, sicher: sicher)
+        protokoll(L("Ungepacktes Projekt eingepackt: \(letzter(p)) -> \(letzter(ziel)), \(z.groesse) Byte"))
+        meldeNamen(name, sicher)
+        guard beobachtet else { return EinpackErgebnis(zip: ziel, text: ergebnisText(name, ziel: ziel, original: bleibt)) }
+        var a = Auftrag(art: "ablage", name: name, phase: "hochladen")
+        a.archiv = true
+        a.paket = p
+        a.paketInode = UInt64(stand.st_ino)
+        a.archivGroesse = Int64(stand.st_size)
+        a.archivDatum = aenderungszeit(stand)
+        a.konflikt = belegt
+        a.paketAbdruck = z.abdruck
+        a.gepacktAbdruck = z.abdruck
+        a.zielZip = ziel
+        a.zielGroesse = z.groesse
+        a.zielMD5 = z.md5
+        a.uploadSeit = jetzt()
+        a.meldung = L("Zip wird hochgeladen")
+        auftraege.append(a)
+        sichere()
+        return EinpackErgebnis(zip: ziel, text: ergebnisText(name, ziel: ziel, original: L("Sobald die Zip hochgeladen ist, kommt die Archiv-Datei in den Sicherungsordner.")))
+    }
+
+    /// Nur von Hand: einen Platzhalter von Drive laden. Drive liefert dabei meist die Archiv-Datei (gemessen
+    /// 01.12.2026), und am Platz des Platzhalters liegt danach diese Datei: dann weiter wie bei einer Archiv-Datei.
+    /// Kommt etwas anderes an, wird aus der Kopie gepackt, und das Original bleibt liegen.
+    func ladePlatzhalter(_ p: String, name: String, beobachtet: Bool, bleibt: String) throws -> EinpackErgebnis {
+        let w = datenOrdner + "/tmp/" + UUID().uuidString
+        try fm.createDirectory(atPath: w, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: w) }
+        if freierPlatz(datenOrdner) < 2_000_000_000 { throw HelferFehler(L("Zu wenig freier Speicher")) }
+        let kopie = w + "/geladen"
+        protokoll(L("Lade \(letzter(p)) aus Google Drive"))
+        let r = lauf("/usr/bin/ditto", [p, kopie])
+        if r.code != 0 { throw HelferFehler(L("Laden fehlgeschlagen: \(r.text.prefix(160))")) }
+        guard let k = info(kopie) else { throw HelferFehler(L("Laden fehlgeschlagen: \(letzter(p))")) }
+        let sicher = sichererName(name)
+        let ordner = (p as NSString).deletingLastPathComponent
+        let z: Gepackt
+        if istDatei(k) {
+            guard k.st_size > 0, istTar(kopie) else {
+                throw HelferFehler(L("„\(letzter(p))“ ist weder ein Logic-Projekt noch ein Archiv von Google Drive."))
+            }
+            if let s = info(p), istDatei(s), !istDataless(s), s.st_size == k.st_size, istTar(p) {
+                return try packeArchivDatei(p, name: name, beobachtet: beobachtet, bleibt: bleibt)
+            }
+            z = try packeAusArchiv(kopie, arbeit: w, wurzel: sicher + ".logicx")
+        } else if istOrdner(k) {
+            guard let projekt = findeProjekt(kopie) else { throw HelferFehler(L("Im Archiv steckt kein Logic-Projekt")) }
+            z = try packen(projekt, wurzel: sicher + ".logicx")
+        } else {
+            throw HelferFehler(L("„\(letzter(p))“ ist weder ein Logic-Projekt noch ein Archiv von Google Drive."))
+        }
+        defer { try? fm.removeItem(atPath: z.ordner) }
+        let (ziel, _) = try legeDaneben(z, ordner: ordner, sicher: sicher)
+        protokoll(L("Ungepacktes Projekt eingepackt: \(letzter(p)) -> \(letzter(ziel)), \(z.groesse) Byte"))
+        meldeNamen(name, sicher)
+        return EinpackErgebnis(zip: ziel, text: ergebnisText(name, ziel: ziel, original: L("Das Original in Google Drive bleibt liegen, Logic2Drive räumt es nicht weg.")))
+    }
+
+    /// Upload der Zip ist bestätigt: Die Archiv-Datei kommt in den Sicherungsordner, nie in den Papierkorb.
+    /// Hat sie sich seit dem Packen geändert, steckt in der Zip nicht mehr ihr Stand: Dann bleibt sie liegen.
+    func fertigArchiv(_ a: Auftrag) {
+        guard let p = a.paket else { entferne(a.id); return }
+        guard let s = info(p), istDatei(s) else {
+            protokoll(L("Die Archiv-Datei von \(a.name) liegt nicht mehr im Drive-Ordner, die Zip bleibt"))
+            entferne(a.id)
+            return
+        }
+        if Int64(s.st_size) != a.archivGroesse || abs(aenderungszeit(s) - (a.archivDatum ?? 0)) > 0.001 {
+            protokoll(L("Die Archiv-Datei von \(a.name) hat sich nach dem Einpacken geändert und bleibt im Drive-Ordner liegen. Die Zip bleibt auch."))
+            entferne(a.id)
+            return
+        }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        let ordner = "\(e.sicherungsordner)/\(f.string(from: Date()))"
+        do {
+            try fm.createDirectory(atPath: ordner, withIntermediateDirectories: true)
+            // Die Endung sagt, was es ist: ein tar-Archiv mit dem Projekt, kein Paket.
+            let ziel = freierPfad(ordner, stamm: sichererName(a.name), endung: ".logicx.tar")
+            try fm.moveItem(atPath: p, toPath: ziel)
+            protokoll(L("Archiv-Datei aus dem Drive-Ordner genommen: \(a.name), liegt in \(ziel)"))
+            protokoll(L("Abgelegt: \(a.name)"))
+            if a.konflikt {
+                melde(L("„\(a.name)“ lag ungepackt in Google Drive. Die Zip mit dem Namen gab es schon, es liegt jetzt als eigene Fassung daneben."))
+            } else {
+                melde(L("„\(a.name)“ lag ungepackt in Google Drive und ist jetzt eine Zip."))
+            }
+            entferne(a.id)
+        } catch {
+            aendere(a.id) { $0.stabil = 0; $0.problem = "\(error)"; $0.meldung = L("Aufräumen fehlgeschlagen: \(error.localizedDescription)") }
+            protokollGebremst("aufraeumen:\(a.id)", kern: error.localizedDescription, L("Aufräumen fehlgeschlagen (\(a.name)): \(error)"))
+            warne("aufraeumen:\(a.id)", L("„\(a.name)“ liegt als Zip in Drive, die Archiv-Datei ließ sich aber nicht wegräumen."))
+            pruefeOrdner()
+        }
+    }
+
+    /// Eine frisch eingepackte Zip darf sofort geöffnet werden („Jetzt in Logic öffnen?“). Ihr Ablage-Auftrag läuft
+    /// dabei weiter: Das Öffnen ändert die Zip nicht, und sobald ihr Upload bestätigt ist, kommt das Original in den
+    /// Sicherungsordner. Nur wenn die Arbeitskopie zurückgelegt wird, BEVOR diese Bestätigung da war, endet der
+    /// Ablage-Auftrag hier, unmittelbar vor dem Ersetzen: Sonst hielte er die neue Zip für eine fremde Änderung
+    /// (eigene Fassung, Warnung). In dem seltenen Fall bleibt das Original im Drive-Ordner liegen.
+    func gibAblageAb(fuer zip: String) {
+        let z = info(zip)
+        for b in auftraege where b.art == "ablage" && b.phase == "hochladen" {
+            guard let ziel = b.zielZip else { continue }
+            let gleich = ziel == zip || (z != nil && info(ziel).map { $0.st_dev == z!.st_dev && $0.st_ino == z!.st_ino } == true)
+            guard gleich else { continue }
+            protokoll(L("„\(b.name)“ wurde geöffnet, bevor der Upload der Zip bestätigt war. Das Original bleibt im Drive-Ordner liegen."))
+            entferne(b.id)
         }
     }
 
     func fertigAblage(_ a: Auftrag) {
+        if a.archiv == true { fertigArchiv(a); return }
         guard var paket = a.paket else { entferne(a.id); return }
         let driveOrdner = (paket as NSString).deletingLastPathComponent
         var aktuell: Abdruck?
@@ -1910,6 +2283,7 @@ final class Helfer {
             var konflikt = false
             if unveraendert && !sperreFremd(a) {
                 try sichereAlteZip(quelle, name: a.name, erwartet: a.basisMD5)
+                gibAblageAb(fuer: quelle)
                 ziel = benenneSicher(a, quelle)
                 try ersetzeInDrive(ziel, mit: z.pfad)
             } else {
@@ -1979,6 +2353,12 @@ final class Helfer {
 
     /// Die Zip in Drive ist nicht mehr die, die der Helfer hineingelegt hat: den eigenen Stand daneben sichern.
     func weichtAb(_ a: Auftrag, grund: String) {
+        if a.archiv == true {
+            // Aus einer Archiv-Datei lässt sich keine eigene Fassung packen, ohne sie erneut auszupacken. Sie bleibt liegen.
+            protokoll(L("\(a.name): \(grund). Die Archiv-Datei bleibt im Drive-Ordner liegen."))
+            entferne(a.id)
+            return
+        }
         protokoll("\(a.name): \(grund)")
         // Höchstens eine automatische Fassung pro Stand, sonst könnte ein Drive-Fehler den Ordner mit Kopien füllen.
         if a.fassungen >= 1 {
@@ -2019,7 +2399,7 @@ final class Helfer {
                 return
             }
         }
-        if a.art == "ablage", let p = a.paket {
+        if a.art == "ablage", a.archiv != true, let p = a.paket {     // eine Archiv-Datei kann nicht in Logic offen sein
             guard let offen = offeneDokumente() else {
                 aendere(id) { $0.stabil = 0; $0.meldung = L("Kann Logic gerade nicht abfragen") }
                 return
@@ -2169,6 +2549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var wartendeDateien: [URL] = []     // macOS liefert „Öffnen“ beim Start VOR applicationDidFinishLaunching
     let willkommen = WillkommenFenster()
     let einstellungen = EinstellungenFenster()
+    let einpacken = EinpackenFenster()
     let varispeedWache = VarispeedWache()
     var varispeedEin: Bool { UserDefaults.standard.bool(forKey: "varispeedWache") }
     let bounceWache = BounceWache()
@@ -2254,6 +2635,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bounceWache.melden = { text in helfer.q.async { melde(text) } }
         bounceWache.notieren = { text in helfer.q.async { protokoll(text) } }
         if bouncePruefungEin { bounceWache.start(ordner: helfer.e.ordner) }
+        einstellungen.modell.liesUngepacktAuto = { ungepacktAutoEin() }
+        einstellungen.modell.setzeUngepacktAuto = { ein in
+            UserDefaults.standard.set(ein, forKey: "ungepacktAuto")
+            helfer.q.async {
+                protokoll(ein ? L("Ungepackte Projekte werden jetzt automatisch eingepackt") : L("Ungepackte Projekte werden nicht mehr automatisch eingepackt"))
+                helfer.scanFaellig = true
+            }
+        }
+        // Die Arbeit läuft auf der Warteschlange des Helfers, das Fenster bekommt das Ergebnis auf dem Hauptthread.
+        einpacken.modell.packe = { pfad, fertig in
+            helfer.q.async {
+                let r = helfer.packeUngepackt(pfad, vonHand: true)
+                DispatchQueue.main.async { fertig(r) }
+            }
+        }
+        einpacken.modell.oeffne = { zip in helfer.q.async { helfer.oeffne(zip, trotzdem: false) } }
         if UserDefaults.standard.bool(forKey: "einstellungenNachStart") {
             UserDefaults.standard.removeObject(forKey: "einstellungenNachStart")
             einstellungenZeigen()
@@ -2330,6 +2727,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let einst = NSMenuItem(title: L("Einstellungen …"), action: #selector(einstellungenZeigen), keyEquivalent: ",")
         einst.target = self
         menu.addItem(einst)
+        let einp = NSMenuItem(title: L("Ungepacktes Projekt einpacken …"), action: #selector(einpackenZeigen), keyEquivalent: "")
+        einp.target = self
+        menu.addItem(einp)
         for (titel, sel) in [(L("Arbeitsordner öffnen"), #selector(arbeitsordner)), (L("Sicherung öffnen"), #selector(sicherungOeffnen)),
                              (L("Protokoll öffnen"), #selector(protokollOeffnen))] {
             let k = NSMenuItem(title: titel, action: sel, keyEquivalent: "")
@@ -2708,6 +3108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func einfuehrung() { willkommen.zeige() }
 
     @objc func einstellungenZeigen() { einstellungen.zeige(schalter: willkommen.modell) }
+    @objc func einpackenZeigen() { einpacken.zeige() }
 
     /// Die Sprache des Macs gilt, solange hier nichts anderes gewählt ist. Eine Wahl steht als AppleLanguages in den
     /// Einstellungen der App: So schaltet macOS auch Leserichtung und eigene Dialoge mit um.
@@ -2825,6 +3226,30 @@ case "--bounce-wache":
     wache.notieren = { print($0); fflush(stdout) }
     wache.start(ordner: Array(argumente.dropFirst()))
     RunLoop.main.run()
+case "--packe-ungepackt":
+    // Der Weg „Ungepacktes Projekt einpacken …“ ohne Fenster: Zeile 1 ist „OK <Zip>“ oder „FEHLER <Grund>“.
+    // Läuft die App schon, führt sie die Aufträge: Dann entsteht nur die Zip, und das Original bleibt liegen.
+    guard argumente.count >= 2 else { print(L("Aufruf: --packe-ungepackt <Pfad>")); exit(2) }
+    protokollAufStdout = false
+    let eigen = sperreHolen()
+    var ergebnis = EinpackErgebnis(zip: nil, text: "")
+    helfer.q.sync {
+        helfer.lade()
+        if !eigen { helfer.speichernGesperrt = true }
+        ergebnis = helfer.packeUngepackt(argumente[1], vonHand: true, auftragErlaubt: eigen)
+        helfer.sichere()
+    }
+    if let z = ergebnis.zip {
+        print("OK \(z)")
+        print(ergebnis.text)
+        exit(0)
+    }
+    print("FEHLER \(ergebnis.text)")
+    exit(1)
+case "--einpacken-bild":
+    // Nur zum Prüfen der Gestaltung: --einpacken-bild <Datei.png> [hell|dunkel]
+    guard argumente.count >= 2 else { print(L("Aufruf: --einpacken-bild <Datei.png> [hell|dunkel]")); exit(2) }
+    exit(einpackenAlsBild(argumente[1], dunkel: argumente.count > 2 ? argumente[2] == "dunkel" : nil) ? 0 : 1)
 case "--zuletzt":
     print(letzteMeldung() ?? "")
 case "--status":

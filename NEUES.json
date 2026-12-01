@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.9.0",
+    "datum": "2026-12-01",
+    "de": [
+      "Neu: Logic2Drive packt auch Projekte ein, die schon ungepackt in Google Drive liegen, etwa weil sie entstanden, bevor Logic2Drive auf dem Mac lief. Andere Macs bekamen sie bisher als „Dokument“, das Logic nicht öffnen kann. Von Hand geht es im Menü unter „Ungepacktes Projekt einpacken …“, automatisch mit dem neuen Schalter in den Einstellungen (Vorgabe: ein). Das Original kommt erst in den Sicherungsordner, wenn die Zip hochgeladen ist. Ordner namens „Aussortiert“ bleiben unberührt."
+    ],
+    "en": [
+      "New: Logic2Drive also packs projects that already sit unpacked in Google Drive, for example because they were made before Logic2Drive ran on the Mac. Other Macs used to receive them as a “document” that Logic cannot open. You can do it by hand from the menu with “Pack Unpacked Project …”, or automatically with the new switch in Settings (on by default). The original only moves to the backup folder once the zip is uploaded. Folders called “Aussortiert” are left alone."
+    ],
+    "fr": [
+      "Nouveau : Logic2Drive compresse aussi les projets qui se trouvent déjà non compressés dans Google Drive, par exemple parce qu’ils ont été créés avant que Logic2Drive tourne sur le Mac. Les autres Mac les recevaient jusqu’ici comme « document » que Logic ne peut pas ouvrir. Tu peux le faire à la main depuis le menu avec « Compresser un projet non compressé … » ou automatiquement avec le nouvel interrupteur dans les réglages (activé par défaut). L’original ne va dans le dossier de sauvegarde qu’une fois le zip envoyé. Les dossiers nommés « Aussortiert » ne sont pas touchés."
+    ],
+    "ar": [
+      "جديد: يضغط Logic2Drive أيضًا المشاريع الموجودة أصلًا غير مضغوطة في Google Drive، مثلًا لأنها أُنشئت قبل تشغيل Logic2Drive على الـ Mac. كانت أجهزة Mac الأخرى تستلمها حتى الآن كـ«مستند» لا يستطيع Logic فتحه. يمكنك فعل ذلك يدويًا من القائمة عبر «ضغط مشروع غير مضغوط …»، أو تلقائيًا بالمفتاح الجديد في الإعدادات (مفعّل افتراضيًا). لا ينتقل الأصل إلى مجلد النسخ الاحتياطي إلا بعد رفع ملف الـ zip. لا تُمسّ المجلدات المسماة «Aussortiert»."
+    ],
+    "fa": [
+      "تازه: Logic2Drive پروژه‌هایی را هم فشرده می‌کند که از قبل فشرده‌نشده در Google Drive هستند، مثلاً چون پیش از اجرای Logic2Drive روی Mac ساخته شده‌اند. Macهای دیگر تا حالا آن‌ها را به‌صورت «سند» می‌گرفتند که Logic نمی‌تواند باز کند. می‌توانی این کار را دستی از منو با «فشرده کردن پروژه‌ی فشرده‌نشده …» انجام دهی، یا خودکار با کلید تازه در تنظیمات (به‌طور پیش‌فرض روشن). نسخه‌ی اصلی فقط پس از بارگذاری zip به پوشه‌ی پشتیبان می‌رود. به پوشه‌هایی به نام «Aussortiert» دست زده نمی‌شود."
+    ]
+  },
+  {
     "version": "0.8.1",
     "datum": "2026-11-30",
     "de": [

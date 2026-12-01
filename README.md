@@ -3,7 +3,7 @@
 A small macOS menu bar app that keeps Logic Pro projects in Google Drive as
 zip files, and opens those zips in Logic with a double-click.
 
-**Status: early version (0.8.1). It has been tested on one Mac with test
+**Status: early version (0.9.0). It has been tested on one Mac with test
 projects and runs on a second one with real projects since 25 Nov 2026. Read "Known limitations" and "Not yet
 tested" before you rely on it.**
 
@@ -56,9 +56,12 @@ packing and unpacking so that nobody has to think about it.
   is repacked with a proper project folder, even if nothing was changed.
 - **Which projects:** every project whose upload hangs, and every project
   that was worked on at this Mac (its upload was seen here, or it was seen
-  open in Logic and saved since). Projects that are already in the cloud and
-  are merely downloaded here are left alone. That way only the Mac where the
-  work happened does the packing.
+  open in Logic and saved since). With "Pack unpacked projects
+  automatically" switched on (the default since 0.9.0), also every other
+  package that is fully on this Mac, uploaded, unchanged for a while and not
+  open in Logic (see "Unpacked projects" below). With the switch off,
+  projects that are already in the cloud and are merely downloaded here are
+  left alone.
 - **Opening:** `Name.logicx.zip` is unpacked to `~/Music/Logic/In Arbeit` and
   opened in Logic. While it is open, a lock file `Name.logicx.inarbeit` sits
   next to the zip in Drive so that others can see it is in use.
@@ -81,6 +84,53 @@ packing and unpacking so that nobody has to think about it.
 Principles: nothing is ever deleted for good. Every zip is unpacked and
 compared with the original before it replaces anything. A local copy is only
 cleaned up once the upload is confirmed and the project is not open in Logic.
+
+## Unpacked projects (0.9.0)
+
+A project saved unpacked into Google Drive is stored by Drive as a tar
+archive. On the Mac that saved it, it is a normal package folder. On every
+other Mac Drive first shows a folder placeholder (`Name.logicx`, link count
+65535, flag "dataless") and, once it is touched, a single regular file
+`Name.logicx` that holds the tar. Finder shows it as "Document", Logic cannot
+open it. Logic2Drive turns both forms into `Name.logicx.zip` next to them.
+
+- **By hand:** menu "Ungepacktes Projekt einpacken …" opens a window. Drop a
+  package or such a file on it, or use "Datei auswählen …" (starts in the
+  shared drives of the first Drive account). Several items can be packed one
+  after the other. After success it asks whether to open the project in
+  Logic now. By hand, a placeholder is downloaded first.
+- **Automatically:** switch "Ungepackte Projekte automatisch einpacken" in
+  Settings, on by default. In watched folders, an archive file `*.logicx`
+  that is downloaded (not a placeholder), not empty and a tar is packed once
+  it was last saved twelve times `stabilSekunden` ago (one hour by default),
+  Drive had time to sync and Logic can be asked. The longer wait is there
+  because this Mac cannot see whether the Mac that saved the project still
+  has it open, and packing removes the package there as well. A package folder is packed even if it
+  was never seen open in Logic here. Placeholders are never downloaded
+  automatically.
+- **Exceptions:** with the switch on, nothing below a folder called
+  `Aussortiert` (any case) is packed automatically, also not a package whose
+  upload hangs (with the switch off, the old rule applies there too). If
+  `Name.logicx.zip` already exists next to an archive file or a clean
+  package, the automatic way leaves it alone instead of placing a second
+  "Stand" zip.
+- **The original:** in a watched folder the original moves to the backup
+  folder only after the upload of the zip is confirmed: a package as before,
+  an archive file as `Name.logicx.tar` in the dated backup folder. It is
+  never deleted. If the archive file changed after packing (size or
+  modification time), it stays where it is and the job ends. Outside a
+  watched folder, and for a placeholder folder that Drive delivered as
+  something other than the archive file, only the zip is created and the
+  original stays untouched. The new zip may be opened right away: the packing
+  job keeps running and removes the original once the upload is confirmed.
+  Only if the working copy is put back before that confirmation arrived does
+  the packing job end, and the original stays in Drive.
+- **Refused:** empty files (Drive's 0-byte stub), files that are not tar,
+  archives without a project, archives or packages with symbolic links, too
+  little disk space, a project open in Logic. Nothing is changed then.
+- **Names:** everything after `.logicx` is dropped (`Name.logicx.pkgf`,
+  `Name.logicx-Mac Studio`), then the naming rule above applies. A taken name
+  gives a "Stand" zip; nothing is overwritten.
 
 ## Install
 
@@ -213,7 +263,8 @@ repository address in `update.swift` and `main.swift` and sign with your own
 Developer ID.
 
 Source files: `main.swift` (workflow and menu), `willkommen.swift` (welcome
-window), `einstellungen.swift` (settings window), `varispeed.swift` (Varispeed guard), `pruefung.swift` (audio
+window), `einstellungen.swift` (settings window), `einpacken.swift` (window
+"Ungepacktes Projekt einpacken"), `varispeed.swift` (Varispeed guard), `pruefung.swift` (audio
 measurements for the bounce check), `bouncewache.swift` (notices new bounces and words the notification), `zeichen.swift` (menu bar
 icon and app icon), `update.swift` (updates), `texte.swift` (languages). Identifiers and comments are in German.
 
@@ -223,6 +274,8 @@ icon and app icon), `update.swift` (updates), `texte.swift` (languages). Identif
 | `--lauf` | runs without a user interface, for tests |
 | `--oeffne <zip> [--trotzdem]` | hands a zip to the running app |
 | `--trocken <folder …>` | only lists which projects it would pack |
+| `--packe-ungepackt <path>` | packs an unpacked project by hand, without the window; line 1 is `OK <zip>` or `FEHLER <reason>` (exit 0/1). If the app is running, only the zip is created |
+| `--einpacken-bild <file.png> [hell\|dunkel]` | renders the "Ungepacktes Projekt einpacken" window as an image |
 | `--status` | jobs in progress as JSON |
 | `--zuletzt` | the "last thing done" line of the menu |
 | `--pruefe <audio file>` | runs the bounce check on one file and prints the findings |
@@ -233,7 +286,9 @@ icon and app icon), `update.swift` (updates), `texte.swift` (languages). Identif
 Data lives in `~/Library/Application Support/Logic2Drive`
 (`einstellungen.json`, `auftraege.json`, `protokoll.log`).
 `LOGIC2DRIVE_DATEN` moves that folder, `LOGIC2DRIVE_STILL=1` suppresses
-notifications, `LOGIC2DRIVE_SPRACHE=de|en|fr|ar|fa` forces a language.
+notifications, `LOGIC2DRIVE_SPRACHE=de|en|fr|ar|fa` forces a language,
+`LOGIC2DRIVE_UNGEPACKT_AUTO=0|1` overrides the switch for unpacked projects
+(for tests).
 
 ## Tests
 
@@ -241,6 +296,7 @@ notifications, `LOGIC2DRIVE_SPRACHE=de|en|fr|ar|fa` forces a language.
 zsh -f test/update.sh <work folder>   # updater, about 3 minutes, needs a Developer ID
 python3 test/texte.py                 # translations complete?
 zsh -f test/namen.sh <work folder>    # naming rule, about 2 minutes, no Drive, no Logic
+zsh -f test/ungepackt.sh <work folder>   # unpacked projects, about 1 minute, no Drive, no Logic
 zsh -f test/pruefung.sh               # bounce check on generated audio, needs ffmpeg
 zsh -f test/installation.sh <work folder>   # installer file, about 3 minutes, no Logic
 zsh -f test/starten.sh                # the full run, see below
@@ -395,6 +451,19 @@ the code. Somebody has to be at the Mac for both:
   nothing in the way, with a missing volume, with the fallback blocked too,
   with a symbolic link to a folder and with only the backup folder blocked.
   The quieter log was not run.
+- Unpacked projects (0.9.0) with real Google Drive. `test/ungepackt.sh`
+  passes (55 of 55) in a local folder, also with a real 100 MB archive file
+  from Drive: by hand (archive file, package, names with suffix, taken name,
+  error cases, umlaut) and the automatic way with `--lauf` (zip appears,
+  `Aussortiert` is skipped, nothing happens with the switch off). Not seen:
+  an upload confirmation and the archive file moving to the backup folder,
+  a real placeholder being downloaded by hand, the window with real drag and
+  drop and the open panel (only rendered), opening the new zip while its
+  packing job still waits, and what Drive on the Mac that saved the
+  package does once another Mac moves the archive file away. Packing clean
+  packages that were never open here has only been checked as code; on a
+  Mac where Drive uploads packages normally, every Mac that has the package
+  as a folder may now pack it.
 - The welcome window on a fresh Mac, and on a Mac without Google Drive.
 - The French, Arabic and Farsi translations have not been read by native
   speakers. Right-to-left layout has only been looked at as a rendered image.

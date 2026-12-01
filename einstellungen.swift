@@ -45,6 +45,9 @@ final class EinstellungenModell: ObservableObject {
     @Published var bouncePruefung = true
     var liesBouncePruefung: () -> Bool = { true }
     var setzeBouncePruefung: (Bool) -> Void = { _ in }
+    @Published var ungepacktAuto = true
+    var liesUngepacktAuto: () -> Bool = { true }
+    var setzeUngepacktAuto: (Bool) -> Void = { _ in }
     let neues = Array(ladeNeues().prefix(3))
 
     func frisch() {
@@ -61,6 +64,8 @@ final class EinstellungenModell: ObservableObject {
         if v.erlaubt != varispeedErlaubt { varispeedErlaubt = v.erlaubt }
         let b = liesBouncePruefung()
         if b != bouncePruefung { bouncePruefung = b }
+        let u = liesUngepacktAuto()
+        if u != ungepacktAuto { ungepacktAuto = u }
     }
 }
 
@@ -90,6 +95,10 @@ struct EinstellungenAnsicht: View {
                                    : L("Auf diesem Mac ist Google Drive noch nicht eingerichtet. Melde dich zuerst dort an."))
                 }
                 .disabled(!s.driveDa)
+                Toggle(isOn: Binding(get: { modell.ungepacktAuto }, set: { modell.ungepacktAuto = $0; modell.setzeUngepacktAuto($0) })) {
+                    Text(L("Ungepackte Projekte automatisch einpacken"))
+                    Text(L("Liegt ein Logic-Projekt ungepackt in deinem Google Drive, macht Logic2Drive eine Zip daraus, sobald es einige Minuten unverändert und in Logic geschlossen ist. Projekte, die Google Drive auf diesem Mac als „Dokument“ zeigt, packt es eine Stunde nach dem letzten Sichern ein. Das Original kommt in den Sicherungsordner. Ordner namens „Aussortiert“ bleiben, wie sie sind."))
+                }
                 Toggle(isOn: schalter.schalter("zip", schalter.zipSetzen)) {
                     Text(L("Projekte per Doppelklick öffnen"))
                     Text(L("Ein Doppelklick auf eine Projekt-Zip öffnet das Projekt direkt in Logic. Alle anderen Zips öffnen sich wie gewohnt."))
@@ -252,7 +261,7 @@ func einstellungenAlsBild(_ pfad: String, dunkel: Bool? = nil) -> Bool {
     modell.liesVarispeed = { (true, false) }
     modell.frisch()
     let ansicht = NSHostingView(rootView: EinstellungenAnsicht(schalter: schalter, modell: modell).environment(\.controlActiveState, .key))
-    let groesse = NSSize(width: 540, height: 1180)
+    let groesse = NSSize(width: 540, height: 1290)
     let w = NSWindow(contentRect: NSRect(origin: .zero, size: groesse), styleMask: [.borderless], backing: .buffered, defer: false)
     if let dunkel {
         w.appearance = NSAppearance(named: dunkel ? .darkAqua : .aqua)
