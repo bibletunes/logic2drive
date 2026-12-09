@@ -29,7 +29,12 @@ func istNeuer(_ a: String, als b: String) -> Bool {
 
 enum Update {
     static let paketName = "Logic2Drive.zip"
-    static let quelle = "https://api.github.com/repos/joshinilles/logic2drive/releases/latest"
+    /// Das Projekt liegt seit Dezember 2026 bei der Organisation „bibletunes“ auf GitHub, vorher unter Joshuas
+    /// Konto. GitHub leitet die alte Adresse um, die Pakete tragen aber die neue. Versionen bis 0.9.1 ließen nur
+    /// die alte gelten und lehnten deshalb seit dem Umzug jedes Update ab (bemerkt 09.12.2026). Beide Orte
+    /// gehören zum Projekt; wem das Paket wirklich gehört, entscheidet ohnehin die Signatur (pruefe).
+    static let orte = ["bibletunes/logic2drive", "joshinilles/logic2drive"]
+    static let quelle = "https://api.github.com/repos/\(orte[0])/releases/latest"
     /// Nur für Tests: eine andere Quelle, dann auch als Datei (file://).
     static var testQuelle: String? { ProcessInfo.processInfo.environment["LOGIC2DRIVE_UPDATE_QUELLE"] }
     static var ordner: String { datenOrdner + "/update" }
@@ -76,7 +81,7 @@ enum Update {
             throw HelferFehler(L("Version \(version) ist veröffentlicht, aber ohne \(paketName)"))
         }
         // Außerhalb von Tests nur verschlüsselt und nur von GitHub aus diesem Projekt.
-        if testQuelle == nil, !adresse.hasPrefix("https://github.com/joshinilles/logic2drive/releases/download/") {
+        if testQuelle == nil, !orte.contains(where: { adresse.hasPrefix("https://github.com/\($0)/releases/download/") }) {
             throw HelferFehler(L("Das Paket von Version \(version) liegt an einer unerwarteten Adresse"))
         }
         return UpdateAngebot(version: version, zip: zip, seite: (o["html_url"] as? String).flatMap { URL(string: $0) })

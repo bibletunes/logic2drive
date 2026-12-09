@@ -3,7 +3,7 @@
 A small macOS menu bar app that keeps Logic Pro projects in Google Drive as
 zip files, and opens those zips in Logic with a double-click.
 
-**Status: early version (0.9.1). It has been tested on one Mac with test
+**Status: early version (0.9.2). It has been tested on one Mac with test
 projects and runs on a second one with real projects since 25 Nov 2026. Read "Known limitations" and "Not yet
 tested" before you rely on it.**
 
@@ -158,6 +158,14 @@ may ask once whether Logic2Drive may access the Downloads folder for that.
 
 `Logic2Drive.zip` is still attached to every release, because the built-in
 updater downloads it.
+
+**Versions up to 0.9.1 no longer update themselves.** In December 2026 the
+project moved on GitHub from a personal account to the `bibletunes`
+organisation. GitHub redirects the old address, but the packages now carry
+the new one, and the updater of those versions only accepted the old one
+("Das Paket … liegt an einer unerwarteten Adresse" in the log; the automatic
+check fails silently). Install 0.9.2 or later once by hand with
+`Logic2Drive.dmg`; from then on updates arrive by themselves again.
 
 On first launch a welcome
 window explains where the app lives and asks you to turn on three things:

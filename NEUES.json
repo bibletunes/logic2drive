@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.9.2",
+    "datum": "2026-12-09",
+    "de": [
+      "Updates kommen wieder von selbst. Logic2Drive ist bei GitHub umgezogen, ältere Versionen finden seitdem keine Updates mehr und müssen einmal von Hand durch diese Version ersetzt werden."
+    ],
+    "en": [
+      "Updates arrive by themselves again. Logic2Drive has moved on GitHub; older versions no longer find updates since then and have to be replaced by this version once by hand."
+    ],
+    "fr": [
+      "Les mises à jour arrivent de nouveau toutes seules. Logic2Drive a déménagé sur GitHub ; depuis, les versions plus anciennes ne trouvent plus de mises à jour et doivent être remplacées une fois à la main par cette version."
+    ],
+    "ar": [
+      "عادت التحديثات تصل تلقائيًا. انتقل Logic2Drive إلى موضع جديد على GitHub، ومنذ ذلك الحين لا تجد الإصدارات الأقدم أي تحديثات ويجب استبدالها مرة واحدة يدويًا بهذا الإصدار."
+    ],
+    "fa": [
+      "به‌روزرسانی‌ها دوباره خودکار می‌رسند. Logic2Drive در GitHub جابه‌جا شده است؛ از آن زمان نسخه‌های قدیمی‌تر به‌روزرسانی پیدا نمی‌کنند و باید یک بار دستی با این نسخه جایگزین شوند."
+    ]
+  },
+  {
     "version": "0.9.1",
     "datum": "2026-12-09",
     "de": [

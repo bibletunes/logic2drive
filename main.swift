@@ -20,7 +20,7 @@ import ServiceManagement
 import UniformTypeIdentifiers
 
 // helferVersion steht in der Datei VERSION; bauen.sh schreibt daraus build/version.swift.
-let projektSeite = "https://github.com/joshinilles/logic2drive"
+let projektSeite = "https://github.com/bibletunes/logic2drive"
 let fm = FileManager.default
 let heim = NSHomeDirectory()
 let umgebung = ProcessInfo.processInfo.environment
