@@ -1012,3 +1012,9 @@
 "Die Zip entsteht im selben Ordner. Liegt das Projekt in deinem beobachteten Google Drive, kommt das Original in den Sicherungsordner, sobald die Zip hochgeladen ist." = "The zip is created in the same folder. If the project is in your watched Google Drive, the original moves to the backup folder once the zip is uploaded.";
 "Einpacken" = "Pack";
 "Wähle ein Logic-Projekt aus, das ungepackt in Google Drive liegt." = "Choose a Logic project that sits unpacked in Google Drive.";
+
+/* 0.9.1 – Drive lädt das Original noch hoch */
+"Drive lädt das Original von %@ noch hoch, das Aufräumen wartet" = "Drive is still uploading the original of %@, cleanup is waiting";
+"Google Drive lädt das Original noch hoch, ich warte" = "Google Drive is still uploading the original, waiting";
+"Google Drive ist mit dem Original fertig, gleich wird aufgeräumt" = "Google Drive has finished the original, cleaning up shortly";
+"„%@“: Google Drive lädt das Original seit über einer Stunde hoch. Ich räume es erst weg, wenn Drive damit fertig ist. Die Zip liegt schon in Drive." = "“%@”: Google Drive has been uploading the original for over an hour. I’ll only move it once Drive is done. The zip is already in Drive.";

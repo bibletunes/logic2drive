@@ -588,6 +588,8 @@ struct Auftrag: Codable {
     var groesseFalsch = false    // Drive meldet für diese Zip eine falsche Größe, der Inhalt stimmt
     var fassungen = 0            // automatisch angelegte eigene Fassungen, begrenzt gegen Endlosschleifen
     var pauseBis: Double?
+    var paketUploadSeit: Double?  // seit wann Drive das Original selbst noch hochlädt (0.9.1)
+    var paketRuhigSeit: Double?   // seit wann Drive mit dem Original fertig ist; erst danach wird es weggeräumt
     var lesefehlerSeit: Double?  // seit wann die Arbeitskopie nicht lesbar ist
     var stabil = 0
     var abweichung = 0
@@ -1775,6 +1777,38 @@ final class Helfer {
             }
             packeAblageNeu(a, paket: paket, stand: stand)
             return
+        }
+        // 0.9.1 – Failsafe (Mac Studio, 09.12.2026): Lädt Google Drive das Original selbst noch hoch, bricht
+        // das Wegräumen diesen Upload ab. Drive meldet dann „Upload wurde abgeschlossen, bevor er abgebrochen
+        // werden konnte“, „Beim Abbrechen des Uploads ist ein Fehler aufgetreten“ und „Nicht synchronisierte
+        // Elemente“. Deshalb erst wegräumen, wenn Drive mit dem Paket fertig ist und 30 Sekunden Ruhe war.
+        // Ohne Antwort von Drive (nil) bleibt es beim bisherigen Verhalten.
+        if let st = uploadStand(paket), st.laedt {
+            let seit = a.paketUploadSeit ?? jetzt()
+            if a.paketUploadSeit == nil {
+                protokoll(L("Drive lädt das Original von \(a.name) noch hoch, das Aufräumen wartet"))
+            }
+            aendere(a.id) {
+                $0.paketUploadSeit = seit
+                $0.paketRuhigSeit = nil
+                $0.pauseBis = jetzt() + 15
+                $0.meldung = L("Google Drive lädt das Original noch hoch, ich warte")
+            }
+            if jetzt() - seit > 3600 {
+                warne("paket-upload:\(a.id)", L("„\(a.name)“: Google Drive lädt das Original seit über einer Stunde hoch. Ich räume es erst weg, wenn Drive damit fertig ist. Die Zip liegt schon in Drive."))
+            }
+            return
+        }
+        if a.paketUploadSeit != nil {
+            let ruhig = a.paketRuhigSeit ?? jetzt()
+            if jetzt() - ruhig < 30 {
+                aendere(a.id) {
+                    $0.paketRuhigSeit = ruhig
+                    $0.pauseBis = jetzt() + 10
+                    $0.meldung = L("Google Drive ist mit dem Original fertig, gleich wird aufgeräumt")
+                }
+                return
+            }
         }
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"

@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.9.1",
+    "datum": "2026-12-09",
+    "de": [
+      "Sicherer: Lädt Google Drive ein Projekt gerade selbst noch hoch, wartet Logic2Drive damit, das Original in den Sicherungsordner zu legen, bis Drive fertig ist. So erscheinen in Google Drive keine Meldungen wie „Upload wurde abgeschlossen, bevor er abgebrochen werden konnte“ oder „Nicht synchronisierte Elemente“ mehr."
+    ],
+    "en": [
+      "Safer: if Google Drive is still uploading a project itself, Logic2Drive now waits until Drive is done before moving the original to the backup folder. This avoids Google Drive messages such as “upload finished before it could be cancelled” or “unsynced items”."
+    ],
+    "fr": [
+      "Plus sûr : si Google Drive envoie encore lui-même un projet, Logic2Drive attend la fin de l’envoi avant de déplacer l’original dans le dossier de sauvegarde. Plus de messages de Google Drive comme « envoi terminé avant de pouvoir être annulé » ou « éléments non synchronisés »."
+    ],
+    "ar": [
+      "أكثر أمانًا: إذا كان Google Drive لا يزال يرفع مشروعًا بنفسه، ينتظر Logic2Drive حتى ينتهي Drive قبل نقل النسخة الأصلية إلى مجلد النسخ الاحتياطي. هكذا لا تظهر رسائل مثل «اكتمل الرفع قبل إمكانية إلغائه» أو «عناصر غير متزامنة»."
+    ],
+    "fa": [
+      "امن‌تر: اگر Google Drive هنوز خودش در حال بارگذاری یک پروژه باشد، Logic2Drive صبر می‌کند تا Drive تمام کند و بعد نسخهٔ اصلی را به پوشهٔ پشتیبان می‌برد. دیگر پیام‌هایی مثل «بارگذاری پیش از لغو تمام شد» یا «موارد همگام‌نشده» ظاهر نمی‌شوند."
+    ]
+  },
+  {
     "version": "0.9.0",
     "datum": "2026-12-01",
     "de": [

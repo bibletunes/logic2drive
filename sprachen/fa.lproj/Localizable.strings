@@ -1012,3 +1012,9 @@
 "Die Zip entsteht im selben Ordner. Liegt das Projekt in deinem beobachteten Google Drive, kommt das Original in den Sicherungsordner, sobald die Zip hochgeladen ist." = "zip در همان پوشه ساخته می‌شود. اگر پروژه در Google Drive زیر نظرت باشد، نسخه‌ی اصلی پس از بارگذاری zip به پوشه‌ی پشتیبان می‌رود.";
 "Einpacken" = "فشرده کن";
 "Wähle ein Logic-Projekt aus, das ungepackt in Google Drive liegt." = "یک پروژه‌ی Logic را که فشرده‌نشده در Google Drive است انتخاب کن.";
+
+/* 0.9.1 – Drive lädt das Original noch hoch */
+"Drive lädt das Original von %@ noch hoch, das Aufräumen wartet" = "Drive هنوز نسخهٔ اصلی %@ را بارگذاری می‌کند، مرتب‌سازی منتظر می‌ماند";
+"Google Drive lädt das Original noch hoch, ich warte" = "Google Drive هنوز نسخهٔ اصلی را بارگذاری می‌کند، منتظر می‌مانم";
+"Google Drive ist mit dem Original fertig, gleich wird aufgeräumt" = "Google Drive کار نسخهٔ اصلی را تمام کرد، به‌زودی مرتب می‌شود";
+"„%@“: Google Drive lädt das Original seit über einer Stunde hoch. Ich räume es erst weg, wenn Drive damit fertig ist. Die Zip liegt schon in Drive." = "«%@»: Google Drive بیش از یک ساعت است که نسخهٔ اصلی را بارگذاری می‌کند. فقط وقتی Drive تمام کرد آن را جابه‌جا می‌کنم. فایل zip از قبل در Drive است.";
