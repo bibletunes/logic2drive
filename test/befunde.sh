@@ -254,6 +254,9 @@ print -r -- "T30 Projekt, das die Cloud normal hochlädt, wird nach der Arbeit i
 IC="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Logic2Drive-Test"
 if [[ -d ${IC:h} ]]; then
   stopp; mkdir -p "$IC"; ORDNER="\"$D\",\"$IC\""; konfig 0
+  # Seit 0.9.0 packt der Schalter „Ungepackte Projekte automatisch einpacken“ auch ein unberührtes Projekt ein.
+  # Die Regel „erst nach der Arbeit in Logic“ gilt nur noch mit ausgeschaltetem Schalter; T30b prüft ihn eingeschaltet.
+  export LOGIC2DRIVE_UNGEPACKT_AUTO=0
   ditto "$V" "$T/x/Helfer-Test-Z.logicx"; mv "$T/x/Helfer-Test-Z.logicx" "$IC/"; sleep 40
   merke; neustart; sleep 20
   pruefe "unberührtes Projekt in der Cloud bleibt liegen" '[[ -d $IC/Helfer-Test-Z.logicx && ! -e $IC/Helfer-Test-Z.logicx.zip ]] && leer'
@@ -265,6 +268,14 @@ if [[ -d ${IC:h} ]]; then
   pruefe "nach dem Schließen wird es eingepackt" '[[ -f $IC/Helfer-Test-Z.logicx.zip ]] && drin "$IC/Helfer-Test-Z.logicx.zip" test-aenderung-30.txt'
   pruefe "obwohl es schon in der Cloud lag" 'seit "liegt schon in der Cloud und wird trotzdem eingepackt"'
   pruefe "Paket liegt in der Sicherung, nicht mehr in der Cloud" '[[ ! -d $IC/Helfer-Test-Z.logicx && -n $(print -l "$T"/sicherung/*/Helfer-Test-Z.logicx) ]]'
+  print -r -- "T30b Schalter ein: Projekt, das die Cloud normal hochlädt, wird auch unberührt eingepackt (0.9.0)"
+  stopp; export LOGIC2DRIVE_UNGEPACKT_AUTO=1
+  ditto "$V" "$T/x/Helfer-Test-Y.logicx"; mv "$T/x/Helfer-Test-Y.logicx" "$IC/"; sleep 40
+  merke; neustart
+  warte '[[ -f $IC/Helfer-Test-Y.logicx.zip && ! -d $IC/Helfer-Test-Y.logicx ]] && leer' 200
+  pruefe "wird eingepackt, ohne dass es in Logic offen war" '[[ -f $IC/Helfer-Test-Y.logicx.zip ]] && seit "Helfer-Test-Y.logicx lag ungepackt in Google Drive und wird eingepackt"'
+  pruefe "Paket liegt in der Sicherung, nicht mehr in der Cloud" '[[ ! -d $IC/Helfer-Test-Y.logicx && -n $(print -l "$T"/sicherung/*/Helfer-Test-Y.logicx) ]]'
+  unset LOGIC2DRIVE_UNGEPACKT_AUTO
   mkdir -p "$A/T30"; for f in "$IC"/*(DN); do mv "$f" "$A/T30/"; done; rmdir "$IC" 2>/dev/null
   stopp; ORDNER="\"$D\""; konfig 0; neustart
 else

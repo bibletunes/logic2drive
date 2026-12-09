@@ -3,7 +3,7 @@
 A small macOS menu bar app that keeps Logic Pro projects in Google Drive as
 zip files, and opens those zips in Logic with a double-click.
 
-**Status: early version (0.9.0). It has been tested on one Mac with test
+**Status: early version (0.9.1). It has been tested on one Mac with test
 projects and runs on a second one with real projects since 25 Nov 2026. Read "Known limitations" and "Not yet
 tested" before you rely on it.**
 
@@ -62,6 +62,16 @@ packing and unpacking so that nobody has to think about it.
   open in Logic (see "Unpacked projects" below). With the switch off,
   projects that are already in the cloud and are merely downloaded here are
   left alone.
+- **Waiting for Drive before cleaning up (0.9.1):** after the zip's upload
+  is confirmed, the original package moves to the backup folder. If Drive is
+  itself still uploading that package, Logic2Drive waits until Drive is done
+  plus 30 seconds, and tells you after an hour. Taking the package away in
+  mid-upload made Drive report "Upload finished before it could be
+  cancelled" and "Unsynced items" (seen on macOS 14, where Drive uploads
+  packages normally). The exception is the stuck upload this app exists
+  for: Drive then puts an empty file under the original name next to the
+  renamed folder ("Name 2.logicx") and reports "uploading" for ever. There
+  is nothing to wait for, so the original is moved away at once.
 - **Opening:** `Name.logicx.zip` is unpacked to `~/Music/Logic/In Arbeit` and
   opened in Logic. While it is open, a lock file `Name.logicx.inarbeit` sits
   next to the zip in Drive so that others can see it is in use.
@@ -452,6 +462,16 @@ the code. Somebody has to be at the Mac for both:
   nothing in the way, with a missing volume, with the fallback blocked too,
   with a symbolic link to a folder and with only the backup folder blocked.
   The quieter log was not run.
+- Waiting for Drive before cleaning up (0.9.1). The full test
+  (`test/starten.sh`) ran on 2026-12-09 on macOS 27: 148 of 151 checks
+  passed, the other three were T30, which still expected the rule from
+  before 0.9.0 and has been adapted (T30 and the new T30b then passed, 7 of
+  7, in a run of their own). On that Mac Drive gets stuck on every new
+  package, so the test covers the exception, not the waiting; the first
+  form of 0.9.1 without the exception left every original in the Drive
+  folder there. The waiting was seen once: 48 seconds until Drive renamed
+  the folder, then the 30 seconds of rest. Whether the Drive messages are gone on a Mac where
+  Drive uploads packages normally has not been seen.
 - Unpacked projects (0.9.0). `test/ungepackt.sh` passes (55 of 55) in a
   local folder, also with a real 100 MB archive file from Drive.
   `test/ungepackt-drive.sh` ran once in real Google Drive with Logic
