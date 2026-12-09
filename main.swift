@@ -641,6 +641,8 @@ extension Auftrag {
         groesseFalsch = try c.decodeIfPresent(Bool.self, forKey: .groesseFalsch) ?? false
         fassungen = try c.decodeIfPresent(Int.self, forKey: .fassungen) ?? 0
         pauseBis = try c.decodeIfPresent(Double.self, forKey: .pauseBis)
+        paketUploadSeit = try c.decodeIfPresent(Double.self, forKey: .paketUploadSeit)
+        paketRuhigSeit = try c.decodeIfPresent(Double.self, forKey: .paketRuhigSeit)
         lesefehlerSeit = try c.decodeIfPresent(Double.self, forKey: .lesefehlerSeit)
         konflikt = try c.decodeIfPresent(Bool.self, forKey: .konflikt) ?? false
         archiv = try c.decodeIfPresent(Bool.self, forKey: .archiv)
@@ -1734,6 +1736,16 @@ final class Helfer {
         }
     }
 
+    /// Hängt Drive an diesem Paket? Das Zeichen dafür ist die leere Datei unter dem ursprünglichen Namen, die Drive
+    /// neben den umbenannten Ordner legt (siehe basisUndStub). Ein Paket, das Drive normal hochlädt, hat sie nicht.
+    func driveHaengt(_ a: Auftrag, paket: String) -> Bool {
+        let ordner = (paket as NSString).deletingLastPathComponent
+        for s in [a.stub, "\(ordner)/\(a.name).logicx"].compactMap({ $0 }) where s != paket {
+            if let i = info(s), istDatei(i), i.st_size == 0 { return true }
+        }
+        return false
+    }
+
     func fertigAblage(_ a: Auftrag) {
         if a.archiv == true { fertigArchiv(a); return }
         guard var paket = a.paket else { entferne(a.id); return }
@@ -1783,7 +1795,11 @@ final class Helfer {
         // werden konnte“, „Beim Abbrechen des Uploads ist ein Fehler aufgetreten“ und „Nicht synchronisierte
         // Elemente“. Deshalb erst wegräumen, wenn Drive mit dem Paket fertig ist und 30 Sekunden Ruhe war.
         // Ohne Antwort von Drive (nil) bleibt es beim bisherigen Verhalten.
-        if let st = uploadStand(paket), st.laedt {
+        // Ausnahme: der Hänger, wegen dem es Logic2Drive gibt. Drive legt das Paket dann als leere Datei ab,
+        // nennt den Ordner um („Name 2.logicx“) und meldet für ihn dauerhaft „lädt hoch“ (gemessen 09.12.2026 im
+        // Gesamttest auf macOS 27: Das Original blieb sonst für immer im Drive-Ordner liegen). Dort gibt es keinen
+        // Upload, auf den sich warten ließe, also wird wie bisher sofort weggeräumt.
+        if let st = uploadStand(paket), st.laedt, !driveHaengt(a, paket: paket) {
             let seit = a.paketUploadSeit ?? jetzt()
             if a.paketUploadSeit == nil {
                 protokoll(L("Drive lädt das Original von \(a.name) noch hoch, das Aufräumen wartet"))
