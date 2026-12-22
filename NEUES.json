@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.9.3",
+    "datum": "2026-12-22",
+    "de": [
+      "Lädt Google Drive ein Original nach 30 Minuten nicht fertig hoch, legt Logic2Drive es trotzdem in den Sicherungsordner. Die Zip ist dann schon sicher in Drive. Statt stündlicher Hinweise kommt eine einzige Meldung, die sagt, wo das Original liegt.",
+      "Neu im Menü: „Jetzt alle Projekte packen“ sucht im Drive-Ordner alle Projekte, die noch nicht als Zip gesichert sind, und packt sie nach deiner Bestätigung sofort. Projekte, die in Logic offen sind, werden übersprungen und genannt.",
+      "Lief Logic2Drive während einer Aufnahme nicht, sagt es beim nächsten Start, welche Aufnahmen noch nicht gesichert waren, und holt das nach. Von Drive umbenannte Aufnahmen („Name 2“) bekommen dabei wieder ihren richtigen Namen."
+    ],
+    "en": [
+      "If Google Drive has not finished uploading an original after 30 minutes, Logic2Drive moves it to the backup folder anyway. The zip is already safe in Drive by then. Instead of hourly notices there is a single one that says where the original is.",
+      "New in the menu: “Pack All Projects Now” finds every project in your Drive folder that is not yet backed up as a zip and packs them right away once you confirm. Projects that are open in Logic are skipped and named.",
+      "If Logic2Drive was not running during a recording, it tells you at the next launch which recordings were not backed up yet and takes care of them. Recordings that Drive renamed (“Name 2”) get their proper name back."
+    ],
+    "fr": [
+      "Si Google Drive n’a pas fini d’envoyer un original après 30 minutes, Logic2Drive le déplace quand même dans le dossier de sauvegarde. Le zip est alors déjà en sécurité dans Drive. Au lieu d’un message toutes les heures, un seul message indique où se trouve l’original.",
+      "Nouveau dans le menu : « Compresser tous les projets maintenant » cherche dans ton dossier Drive tous les projets qui ne sont pas encore sauvegardés en zip et les compresse aussitôt après ta confirmation. Les projets ouverts dans Logic sont ignorés et nommés.",
+      "Si Logic2Drive ne tournait pas pendant un enregistrement, il indique au prochain démarrage quels enregistrements n’étaient pas encore sauvegardés et s’en occupe. Les enregistrements renommés par Drive (« Nom 2 ») retrouvent leur vrai nom."
+    ],
+    "ar": [
+      "إذا لم يُكمل Google Drive رفع نسخة أصلية بعد 30 دقيقة، ينقلها Logic2Drive إلى مجلد النسخ الاحتياطي على أي حال. يكون ملف zip حينها محفوظًا في Drive بالفعل. وبدلًا من تنبيه كل ساعة تظهر رسالة واحدة تذكر مكان النسخة الأصلية.",
+      "جديد في القائمة: «ضغط كل المشاريع الآن» يبحث في مجلد Drive عن كل المشاريع التي لم تُحفظ بعد كملف zip ويضغطها فورًا بعد تأكيدك. المشاريع المفتوحة في Logic يتم تخطيها وذكر أسمائها.",
+      "إذا لم يكن Logic2Drive يعمل أثناء تسجيل ما، فإنه يخبرك عند التشغيل التالي بالتسجيلات التي لم تُحفظ احتياطيًا بعد ويتدارك ذلك. والتسجيلات التي أعاد Drive تسميتها («Name 2») تستعيد اسمها الصحيح."
+    ],
+    "fa": [
+      "اگر Google Drive بارگذاری یک نسخه‌ی اصلی را پس از 30 دقیقه تمام نکند، Logic2Drive آن را با این حال به پوشه‌ی پشتیبان می‌برد. فایل zip در آن زمان از قبل در Drive امن است. به‌جای پیام ساعتی فقط یک پیام می‌آید که می‌گوید نسخه‌ی اصلی کجاست.",
+      "تازه در منو: «همین حالا همه‌ی پروژه‌ها را فشرده کن» همه‌ی پروژه‌های پوشه‌ی Drive را که هنوز به‌صورت zip پشتیبان ندارند پیدا می‌کند و پس از تأیید تو بی‌درنگ فشرده می‌کند. پروژه‌های باز در Logic رد می‌شوند و نامشان گفته می‌شود.",
+      "اگر Logic2Drive هنگام یک ضبط روشن نبوده باشد، در شروع بعدی می‌گوید کدام ضبط‌ها هنوز پشتیبان نداشتند و این کار را انجام می‌دهد. ضبط‌هایی که Drive نامشان را عوض کرده («Name 2») دوباره نام درست خود را می‌گیرند."
+    ]
+  },
+  {
     "version": "0.9.2",
     "datum": "2026-12-09",
     "de": [

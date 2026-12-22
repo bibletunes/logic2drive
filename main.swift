@@ -28,6 +28,11 @@ let datenOrdner = umgebung["LOGIC2DRIVE_DATEN"] ?? heim + "/Library/Application 
 let logicID = "com.apple.logic10"
 let datalessFlag: UInt32 = 0x40000000
 let still = umgebung["LOGIC2DRIVE_STILL"] == "1"
+/// Nur für Tests: Ordner, in dem je Datei steht, was Drive über sie melden soll (siehe uploadStand). Ohne die Variable nil.
+let testUploadOrdner = umgebung["LOGIC2DRIVE_TEST_UPLOAD"].flatMap { $0.isEmpty ? nil : $0 }
+/// Nur für Tests: die in Logic offenen Projekte, durch Komma getrennt. Leer heißt: keines. Ohne die Variable nil,
+/// dann wird Logic gefragt.
+let testLogicOffen = umgebung["LOGIC2DRIVE_TEST_LOGIC_OFFEN"].map { Set($0.split(separator: ",").map { dokName(String($0)) }.filter { !$0.isEmpty }) }
 /// Aus für `--packe-ungepackt`: Dort ist die erste Zeile auf stdout das Ergebnis, das Protokoll steht nur in der Datei.
 var protokollAufStdout = true
 
@@ -231,7 +236,20 @@ struct UploadStand {
     var fehler: String?
 }
 
+/// Testhaken: Drives Meldung für `p` aus der Datei `<LOGIC2DRIVE_TEST_UPLOAD>/<Name von p>`. Erste Zeile: „hoch“,
+/// „laedt“ oder „fehler <Text>“. Fehlt die Datei oder steht etwas anderes darin, gilt die echte Meldung. So lässt
+/// sich ohne Drive nachstellen, dass eine Zip ankommt und das Paket daneben im Upload hängt.
+func testUploadStand(_ p: String) -> UploadStand? {
+    guard let ordner = testUploadOrdner, let d = fm.contents(atPath: ordner + "/" + letzter(p)) else { return nil }
+    let zeile = String(decoding: d, as: UTF8.self).split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+    if zeile == "hoch" { return UploadStand(hoch: true) }
+    if zeile == "laedt" { return UploadStand(laedt: true) }
+    if zeile.hasPrefix("fehler ") { return UploadStand(fehler: String(zeile.dropFirst("fehler ".count))) }
+    return nil
+}
+
 func uploadStand(_ p: String) -> UploadStand? {
+    if let t = testUploadStand(p) { return t }
     var u = URL(fileURLWithPath: p)
     u.removeAllCachedResourceValues()
     guard let v = try? u.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey, .ubiquitousItemIsUploadingKey, .ubiquitousItemUploadingErrorKey]) else { return nil }
@@ -511,6 +529,20 @@ struct Einstellungen: Codable {
     var scanAbstandSekunden: Double?    // frühestens so oft geht der Helfer nach Änderungen durch die Ordner (Vorgabe 15)
     var aufbewahrungTage: Int?          // so lange bleiben Originale im Sicherungsordner (Vorgabe 90, 0 = immer)
     var ersetztTage: Int?               // so lange bleiben ersetzte Zips dort (Vorgabe 14, höchstens aufbewahrungTage)
+    var originalFristSekunden: Double?  // so lange darf Drive das Original selbst hochladen, dann kommt es in die Sicherung (Vorgabe 1800)
+    var spaetSekunden: Double?          // älter ist eine Aufnahme beim Start ungesichert liegen geblieben (Vorgabe 600)
+}
+
+/// „12 Minuten“ für Sätze mit einer Frist.
+func minutenText(_ sekunden: Double) -> String {
+    let n = max(1, Int((sekunden / 60).rounded(.up)))
+    return n == 1 ? L("1 Minute") : L("\(n) Minuten")
+}
+
+/// Projektnamen für eine Meldung: „A“, „B“, „C“ und 2 weitere.
+func namensListe(_ namen: [String], hoechstens: Int = 3) -> String {
+    let liste = namen.prefix(hoechstens).map { L("„\($0)“") }.joined(separator: ", ")
+    return namen.count > hoechstens ? L("\(liste) und \(namen.count - hoechstens) weitere") : liste
 }
 
 /// Die Google-Drive-Konten dieses Macs. Wer „Google Drive beobachten“ einschaltet, beobachtet genau diese Ordner.
@@ -608,6 +640,8 @@ struct Auftrag: Codable {
     var pauseBis: Double?
     var paketUploadSeit: Double?  // seit wann Drive das Original selbst noch hochlädt (0.9.1)
     var paketRuhigSeit: Double?   // seit wann Drive mit dem Original fertig ist; erst danach wird es weggeräumt
+    var fristAbgelaufen: Double?  // so viele Sekunden Frist hatte Drive für das Original, und sie sind um (0.9.3)
+    var sicherungsPfad: String?   // wohin das Original kam, für die Abschlussmeldung
     var lesefehlerSeit: Double?  // seit wann die Arbeitskopie nicht lesbar ist
     var stabil = 0
     var abweichung = 0
@@ -661,6 +695,8 @@ extension Auftrag {
         pauseBis = try c.decodeIfPresent(Double.self, forKey: .pauseBis)
         paketUploadSeit = try c.decodeIfPresent(Double.self, forKey: .paketUploadSeit)
         paketRuhigSeit = try c.decodeIfPresent(Double.self, forKey: .paketRuhigSeit)
+        fristAbgelaufen = try c.decodeIfPresent(Double.self, forKey: .fristAbgelaufen)
+        sicherungsPfad = try c.decodeIfPresent(String.self, forKey: .sicherungsPfad)
         lesefehlerSeit = try c.decodeIfPresent(Double.self, forKey: .lesefehlerSeit)
         konflikt = try c.decodeIfPresent(Bool.self, forKey: .konflikt) ?? false
         archiv = try c.decodeIfPresent(Bool.self, forKey: .archiv)
@@ -713,6 +749,8 @@ final class Helfer {
     var inLogic: [String: (erst: Double, zuletzt: Double)] = [:]    // Projektname -> wann hier in Logic offen gesehen
     var letzteLogicSicht = 0.0
     var letzteSicherungsPflege = 0.0
+    var ersterDurchgang = true
+    var spaeteFunde: [(datei: String, name: String, stand: Double)] = []    // nur im ersten Durchgang nach dem Start gefüllt
     var ordnerGeaendert: (([String]) -> Void)?
     var letztesAufwachen = jetzt()
     var schlafStand = Helfer.schlafzeit()
@@ -1063,7 +1101,13 @@ final class Helfer {
         guard schlaf - schlafStand > 5_000_000_000 else { return }
         letztesAufwachen = jetzt()
         for a in auftraege where a.phase == "hochladen" {
-            aendere(a.id) { $0.uploadSeit = jetzt(); $0.stabil = 0 }
+            aendere(a.id) {
+                $0.uploadSeit = jetzt()
+                $0.stabil = 0
+                // Im Schlaf lädt Drive nichts hoch: Die Zeit zählt nicht zur Frist für das Original. Verschoben statt
+                // neu begonnen, sonst liefe die Frist auf einem Mac, der oft kurz schläft, nie ab.
+                if let s = $0.paketUploadSeit { $0.paketUploadSeit = min(jetzt(), s + Double(schlaf - schlafStand) / 1e9) }
+            }
         }
         protokoll(L("Mac ist aufgewacht, Drive bekommt Zeit zum Abgleichen"))
     }
@@ -1148,6 +1192,7 @@ final class Helfer {
     /// Läuft Logic? Gefragt wird nach dem Prozessnamen UND nach der Bundle-ID, weil der Prozess je nach
     /// Version anders heißen kann. Nur zwei eindeutige „nein“ zählen als beendet, jeder Fehler gilt als „läuft“.
     func logicLaeuft() -> Bool {
+        if let t = testLogicOffen { return !t.isEmpty }     // nur in Tests gesetzt
         if lauf("/usr/bin/pgrep", ["-x", "Logic Pro"], frist: 5).code != 1 { return true }
         let r = lauf("/usr/bin/lsappinfo", ["find", "bundleid=\(logicID)"], frist: 5)
         return !(r.code == 0 && r.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1157,6 +1202,10 @@ final class Helfer {
     /// `frisch` umgeht den 4-Sekunden-Zwischenspeicher: Pflicht vor allem, was ein Projekt wegräumt oder ersetzt.
     func offeneDokumente(frisch: Bool = false) -> Set<String>? {
         let t = jetzt()
+        if let offen = testLogicOffen {     // nur in Tests gesetzt: Logic wird dann nicht gefragt
+            for n in offen { inLogic[n] = (inLogic[n]?.erst ?? t, t) }
+            return offen
+        }
         if !frisch, t - letzteDokumente.zeit < 4 { return letzteDokumente.namen }
         var namen: Set<String>?
         if !logicLaeuft() {
@@ -1199,6 +1248,47 @@ final class Helfer {
         for r in e.ordner { geh(r, &gefunden, auto: ungepacktAutoEin()) }
         for k in kandidaten.keys where !gefunden.contains(k) { kandidaten[k] = nil }
         nurNeueRegel.formIntersection(kandidaten.keys)
+        if ersterDurchgang {
+            ersterDurchgang = false
+            meldeSpaeteFunde()
+        }
+    }
+
+    /// Ein später Start soll auffallen: Am 21.12.2026 lief der Helfer auf einem Studio-Mac während acht Aufnahmen
+    /// nicht, und niemand hat es gemerkt. Eine Mitteilung für alle Pakete, die der erste Durchgang vorfindet.
+    func meldeSpaeteFunde() {
+        // Was in Logic offen ist, wird jetzt noch nicht eingepackt. Dort arbeitet jemand, das ist kein Versäumnis.
+        let offen = spaeteFunde.isEmpty ? [] : offeneDokumente() ?? []
+        let funde = spaeteFunde.filter { !offenIn(offen, $0.datei, $0.name) }.sorted { $0.name < $1.name }
+        spaeteFunde = []
+        guard !funde.isEmpty else { return }
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM. HH:mm"
+        for x in funde {
+            protokoll(L("\(x.datei) war beim Start noch nicht gesichert (zuletzt geändert \(f.string(from: Date(timeIntervalSince1970: x.stand)))) und wird nachgeholt"))
+        }
+        if funde.count == 1 {
+            melde(L("Die Aufnahme „\(funde[0].name)“ war noch nicht gesichert. Logic2Drive holt das jetzt nach."))
+        } else {
+            melde(L("\(funde.count) Aufnahmen waren noch nicht gesichert: \(namensListe(funde.map(\.name))). Logic2Drive holt das jetzt nach."))
+        }
+    }
+
+    /// Die Zip, unter der dieses Paket gesichert wäre. Der Name kommt aus `basisUndStub`, damit ein von Drive
+    /// umbenanntes „Name 2“ der Zip von „Name“ zugeordnet wird.
+    func erwarteteZip(_ p: String, basis: String) -> String {
+        (p as NSString).deletingLastPathComponent + "/" + sichererName(basis) + ".logicx.zip"
+    }
+
+    /// Läuft für genau dieses Paket schon ein Auftrag? Drive behält beim Umbenennen die Datei-ID.
+    func hatAblageAuftrag(_ p: String) -> Bool {
+        let ordner = (p as NSString).deletingLastPathComponent
+        let voll = (letzter(p) as NSString).deletingPathExtension
+        let ino = info(p).map { UInt64($0.st_ino) }
+        return auftraege.contains { a in
+            a.art == "ablage" && a.paket.map { ($0 as NSString).deletingLastPathComponent } == ordner
+                && (a.name == voll || (ino != nil && a.paketInode == ino))
+        }
     }
 
     func geh(_ d: String, _ g: inout Set<String>, auto: Bool) {
@@ -1278,11 +1368,7 @@ final class Helfer {
         let ordner = (p as NSString).deletingLastPathComponent
         let voll = (letzter(p) as NSString).deletingPathExtension
         let ino = info(p).map { UInt64($0.st_ino) }
-        // Läuft für genau dieses Paket schon ein Auftrag? Drive behält beim Umbenennen die Datei-ID.
-        if auftraege.contains(where: { a in
-            a.art == "ablage" && a.paket.map { ($0 as NSString).deletingLastPathComponent } == ordner
-                && (a.name == voll || (ino != nil && a.paketInode == ino))
-        }) { return }
+        if hatAblageAuftrag(p) { return }
         let auto = ungepacktAutoEin()
         if auto && imAussortiert(p) { kandidaten[p] = nil; return }
         guard istProjekt(p), let st = uploadStand(p) else { return }
@@ -1329,6 +1415,11 @@ final class Helfer {
         guard let k = kandidaten[p], k.abdruck == a.hash else {
             kandidaten[p] = (a.hash, t)
             protokoll(L("Neues Paket erkannt: \(letzter(p))"))
+            if ersterDurchgang, a.neueste > 0, t - a.neueste > e.spaetSekunden ?? 600, !imAussortiert(p) {
+                let basis = basisUndStub(p).0
+                // Liegt die Zip schon daneben, war die Aufnahme gesichert.
+                if info(erwarteteZip(p, basis: basis)) == nil { spaeteFunde.append((letzter(p), basis, a.neueste)) }
+            }
             return
         }
         guard t - k.seit >= e.stabilSekunden, t - a.neueste >= e.stabilSekunden else { return }
@@ -1563,19 +1654,21 @@ final class Helfer {
                 // Vollständig geladenes Paket: wie beim automatischen Einpacken.
                 if !istDataless(s), istProjekt(pfad), let a = abdruck(pfad), !a.hatDataless {
                     if a.hatLink { throw HelferFehler(L("„\(name)“ enthält Verknüpfungen, die ich nicht übernehme.")) }
-                    let sicher = sichererName(name)
+                    let (basis, stub) = basisUndStub(pfad)
                     if beobachtet {
-                        let (basis, stub) = basisUndStub(pfad)
                         kandidaten[pfad] = nil
                         nurNeueRegel.remove(pfad)
                         let ziel = try uebernimm(pfad, abdruck: a, basis: basis, stub: stub, inode: UInt64(s.st_ino), vonHand: true).get()
                         return EinpackErgebnis(zip: ziel, text: ergebnisText(basis, ziel: ziel, original: L("Sobald die Zip hochgeladen ist, kommt das Paket in den Sicherungsordner.")))
                     }
+                    // Neben der laufenden App gilt im beobachteten Ordner derselbe Name wie mit Auftrag.
+                    let projekt = imOrdner ? basis : name
+                    let sicher = sichererName(projekt)
                     let z = try packen(pfad, wurzel: sicher + ".logicx")
                     defer { try? fm.removeItem(atPath: z.ordner) }
                     let (ziel, _) = try legeDaneben(z, ordner: (pfad as NSString).deletingLastPathComponent, sicher: sicher)
-                    protokoll(L("Eingepackt: \(name) -> \(letzter(ziel)), \(z.groesse) Byte"))
-                    return EinpackErgebnis(zip: ziel, text: ergebnisText(name, ziel: ziel, original: bleibt))
+                    protokoll(L("Eingepackt: \(projekt) -> \(letzter(ziel)), \(z.groesse) Byte"))
+                    return EinpackErgebnis(zip: ziel, text: ergebnisText(projekt, ziel: ziel, original: bleibt))
                 }
                 guard vonHand else { throw HelferFehler(L("„\(name)“ ist nicht geladen.")) }
                 return try ladePlatzhalter(pfad, name: name, beobachtet: beobachtet, bleibt: bleibt)
@@ -1593,6 +1686,99 @@ final class Helfer {
             protokoll(L("Nicht eingepackt (\(datei)): \(error)"))
             return EinpackErgebnis(zip: nil, text: "\(error)")
         }
+    }
+
+    // MARK: Alle Projekte packen (0.9.3)
+
+    struct Packliste {
+        var pakete: [(pfad: String, name: String)] = []
+        var offen: [String] = []        // gerade in Logic offen: wird genannt, aber nicht gepackt
+        var grund: String?              // gesetzt, wenn sich Logic nicht fragen ließ; dann ist die Liste leer
+    }
+
+    struct Packergebnis {
+        var zips: [String] = []
+        var offen: [String] = []
+        var fehler: [(name: String, grund: String)] = []
+    }
+
+    /// Die Logic-Pakete in den beobachteten Ordnern, die ganz auf diesem Mac liegen und noch nicht als Zip gesichert
+    /// sind. Nur lesend. Ob Drive ein Paket als hochgeladen meldet oder ob es zur Ruhe gekommen ist, spielt keine
+    /// Rolle: Gefragt sind auch Projekte, die erst Tage nach dem Speichern in den Drive-Ordner gezogen wurden, und
+    /// solche, deren Upload hängt.
+    func suchePakete() -> Packliste {
+        lade()
+        var liste = Packliste()
+        guard let offen = offeneDokumente(frisch: true) else {
+            liste.grund = L("Ich kann Logic gerade nicht abfragen. Schließ das Projekt in Logic oder beende Logic und versuch es dann noch einmal.")
+            return liste
+        }
+        var gesehen = Set<String>()     // beobachtete Ordner können ineinander liegen
+        func geh(_ d: String) {
+            guard let namen = try? fm.contentsOfDirectory(atPath: d) else { return }
+            for n in namen.sorted() where !n.hasPrefix(".") {
+                let p = d + "/" + n
+                guard let s = info(p), istOrdner(s), !istDataless(s) else { continue }
+                let klein = n.lowercased()
+                guard klein.hasSuffix(".logicx") else {
+                    if klein != "aussortiert" { geh(p) }     // bewusst abgelegte Altstände, wie beim automatischen Weg
+                    continue
+                }
+                guard gesehen.insert(p).inserted, istProjekt(p), !hatAblageAuftrag(p) else { continue }
+                let basis = basisUndStub(p).0
+                guard info(erwarteteZip(p, basis: basis)) == nil else { continue }
+                if offenIn(offen, n, basis) { liste.offen.append(basis); continue }
+                guard let a = abdruck(p), !a.hatDataless else {
+                    protokoll(L("\(n) ist nicht vollständig auf diesem Mac und wird nicht gepackt"))
+                    continue
+                }
+                liste.pakete.append((p, basis))
+            }
+        }
+        for r in e.ordner { geh(r) }
+        return liste
+    }
+
+    /// Packt die Pakete aus `pfade` sofort, ohne Ruhezeit und ohne auf Drive zu warten. Im beobachteten Ordner entsteht
+    /// je Paket ein Ablage-Auftrag, der das Original erst nach dem bestätigten Upload in den Sicherungsordner legt.
+    /// Gesucht wird noch einmal frisch: Zwischen Liste und Bestätigung kann der automatische Weg ein Paket schon
+    /// eingepackt haben, sonst entstünde davon eine zweite Fassung.
+    func packeAlle(_ pfade: [String], auftragErlaubt: Bool = true) -> Packergebnis {
+        var r = Packergebnis()
+        if angehalten { return r }
+        let gewollt = Set(pfade)
+        let liste = suchePakete()
+        r.offen = liste.offen
+        if let g = liste.grund {
+            melde(g)
+            r.fehler = pfade.map { (dokName(letzter($0)), g) }
+            return r
+        }
+        for (pfad, name) in liste.pakete where gewollt.contains(pfad) {
+            // Viele große Projekte dauern zusammen länger als eine halbe Stunde. Das ist kein Hänger (Wachhund).
+            wachSperre.lock()
+            letzterTakt = jetzt()
+            wachSperre.unlock()
+            // Inzwischen kann jemand das Projekt geöffnet haben.
+            if let offen = offeneDokumente(frisch: true), offenIn(offen, letzter(pfad), name) { r.offen.append(name); continue }
+            // `vonHand` ist aus: Wurde das Paket inzwischen zum Platzhalter, soll es nicht heruntergeladen werden.
+            let erg = packeUngepackt(pfad, vonHand: false, auftragErlaubt: auftragErlaubt)
+            if let z = erg.zip { r.zips.append(z) } else { r.fehler.append((name, erg.text)) }
+        }
+        melde(packText(r, auftragErlaubt: auftragErlaubt))
+        return r
+    }
+
+    /// Die eine Meldung am Ende: wie viele gepackt, was übersprungen, was nicht ging.
+    func packText(_ r: Packergebnis, auftragErlaubt: Bool) -> String {
+        var saetze = [r.zips.isEmpty ? L("Kein Projekt gepackt.") : r.zips.count == 1 ? L("1 Projekt gepackt.") : L("\(r.zips.count) Projekte gepackt.")]
+        if !r.offen.isEmpty { saetze.append(L("Übersprungen, weil in Logic offen: \(namensListe(r.offen)).")) }
+        if !r.fehler.isEmpty { saetze.append(L("Nicht gepackt: \(namensListe(r.fehler.map(\.name))). Der Grund steht im Protokoll.")) }
+        if !r.zips.isEmpty {
+            saetze.append(auftragErlaubt ? L("Die Originale kommen in den Sicherungsordner, sobald die Zips hochgeladen sind.")
+                                         : L("Die Originale bleiben liegen, weil gerade eine andere Instanz von Logic2Drive die Aufträge führt."))
+        }
+        return saetze.joined(separator: " ")
     }
 
     /// Ein Satz für das Fenster: was entstanden ist und was mit dem Original passiert.
@@ -1834,23 +2020,32 @@ final class Helfer {
         // nennt den Ordner um („Name 2.logicx“) und meldet für ihn dauerhaft „lädt hoch“ (gemessen 09.12.2026 im
         // Gesamttest auf macOS 27: Das Original blieb sonst für immer im Drive-Ordner liegen). Dort gibt es keinen
         // Upload, auf den sich warten ließe, also wird wie bisher sofort weggeräumt.
+        // 0.9.3: Das Warten hat eine Frist (Studio-Mac, 22.12.2026). Dort war das Paket nicht umbenannt, es gab keine
+        // leere Datei daneben, also griff `driveHaengt` nicht, und Drive meldete trotzdem dauerhaft „lädt hoch“ und
+        // legte in der Cloud nichts an. Nach der Frist kommt das Original deshalb doch in den Sicherungsordner. Das ist
+        // sicher: Hierher kommt nur ein Auftrag, dessen Zip in Drive bestätigt ist (`pruefeUpload`: hochgeladen, drei
+        // ruhige Takte, Prüfsumme) und deren Inhalt der Stand dieses Pakets ist (Abdruck, oben geprüft).
         if let st = uploadStand(paket), st.laedt, !driveHaengt(a, paket: paket) {
             let seit = a.paketUploadSeit ?? jetzt()
+            let frist = e.originalFristSekunden ?? 1800
+            let rest = frist - (jetzt() - seit)
             if a.paketUploadSeit == nil {
                 protokoll(L("Drive lädt das Original von \(a.name) noch hoch, das Aufräumen wartet"))
             }
-            aendere(a.id) {
-                $0.paketUploadSeit = seit
-                $0.paketRuhigSeit = nil
-                $0.pauseBis = jetzt() + 15
-                $0.meldung = L("Google Drive lädt das Original noch hoch, ich warte")
+            if rest > 0 {
+                aendere(a.id) {
+                    $0.paketUploadSeit = seit
+                    $0.paketRuhigSeit = nil
+                    $0.pauseBis = jetzt() + min(15, rest)
+                    $0.meldung = L("Google Drive lädt das Original noch hoch, ich warte noch höchstens \(minutenText(rest))")
+                }
+                return
             }
-            if jetzt() - seit > 3600 {
-                warne("paket-upload:\(a.id)", L("„\(a.name)“: Google Drive lädt das Original seit über einer Stunde hoch. Ich räume es erst weg, wenn Drive damit fertig ist. Die Zip liegt schon in Drive."))
+            if a.fristAbgelaufen == nil {     // scheitert das Wegräumen gleich, kommt der Auftrag hier noch einmal vorbei
+                aendere(a.id) { $0.fristAbgelaufen = frist }
+                protokoll(L("Drive hat das Original von \(a.name) nach \(minutenText(frist)) nicht fertig hochgeladen. Die Zip ist bestätigt in Drive, das Original kommt jetzt in den Sicherungsordner."))
             }
-            return
-        }
-        if a.paketUploadSeit != nil {
+        } else if a.paketUploadSeit != nil {
             let ruhig = a.paketRuhigSeit ?? jetzt()
             if jetzt() - ruhig < 30 {
                 aendere(a.id) {
@@ -1872,6 +2067,7 @@ final class Helfer {
             // Drive legt die leere Datei manchmal erst Sekunden später an.
             aendere(a.id) {
                 $0.phase = "stubwache"
+                $0.sicherungsPfad = ziel
                 $0.stub = "\(driveOrdner)/\(a.name).logicx"
                 $0.stubBis = jetzt() + 60
                 $0.problem = nil
@@ -1920,6 +2116,10 @@ final class Helfer {
                 $0.abweichung = 0
                 $0.problem = nil
                 $0.meldung = L("Neuer Stand wird hochgeladen")
+                // Neu gesichert heißt: Drive fängt mit dem Original von vorn an, also beginnt auch die Frist neu.
+                if $0.paketUploadSeit != nil { $0.paketUploadSeit = jetzt() }
+                $0.paketRuhigSeit = nil
+                $0.fristAbgelaufen = nil
             }
             protokoll(L("Paket \(a.name) hat sich noch geändert, Zip neu gepackt: \(z.groesse) Byte"))
         } catch {
@@ -1983,11 +2183,14 @@ final class Helfer {
             return
         }
         protokoll(L("Abgelegt: \(a.name)"))
-        if a.konflikt {
-            melde(L("„\(a.name)“ wurde inzwischen geändert. Dein Stand liegt als eigene Fassung daneben."))
-        } else {
-            melde(L("„\(a.name)“ liegt jetzt als Zip in Google Drive."))
+        var text = a.konflikt ? L("„\(a.name)“ wurde inzwischen geändert. Dein Stand liegt als eigene Fassung daneben.")
+                              : L("„\(a.name)“ liegt jetzt als Zip in Google Drive.")
+        // Ging der Auftrag über die Frist, steht das in derselben Meldung: eine statt der stündlichen von 0.9.1.
+        if let frist = a.fristAbgelaufen, let pfad = a.sicherungsPfad {
+            let kurz = letzter((pfad as NSString).deletingLastPathComponent) + "/" + letzter(pfad)
+            text += " " + L("Das ungepackte Original hat Google Drive nach \(minutenText(frist)) nicht fertig hochgeladen, es liegt jetzt im Sicherungsordner (\(kurz)).")
         }
+        melde(text)
         entferne(id)
     }
 
@@ -2649,6 +2852,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var updateGrund = ""            // zuletzt notierter Grund, damit er nur bei einem Wechsel im Protokoll landet
     var warteUhr: Timer?            // läuft, solange ein geladenes Update wartet
     var beendeOhneFrage = false
+    var allePackenLaeuft = false
     var installationGeprueft = false     // nach der Installationsdatei wird je Start höchstens einmal gesehen
     var updatesAutomatisch: Bool { UserDefaults.standard.object(forKey: "updatesAutomatisch") as? Bool ?? true }
 
@@ -2815,6 +3019,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let einp = NSMenuItem(title: L("Ungepacktes Projekt einpacken …"), action: #selector(einpackenZeigen), keyEquivalent: "")
         einp.target = self
         menu.addItem(einp)
+        // Ohne Aktion ist der Punkt grau: solange eine Suche, die Rückfrage oder das Packen noch läuft.
+        let alle = NSMenuItem(title: L("Jetzt alle Projekte packen"), action: allePackenLaeuft ? nil : #selector(allePacken), keyEquivalent: "")
+        alle.target = self
+        menu.addItem(alle)
         for (titel, sel) in [(L("Arbeitsordner öffnen"), #selector(arbeitsordner)), (L("Sicherung öffnen"), #selector(sicherungOeffnen)),
                              (L("Protokoll öffnen"), #selector(protokollOeffnen))] {
             let k = NSMenuItem(title: titel, action: sel, keyEquivalent: "")
@@ -3195,6 +3403,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func einstellungenZeigen() { einstellungen.zeige(schalter: willkommen.modell) }
     @objc func einpackenZeigen() { einpacken.zeige() }
 
+    /// Suchen und Packen laufen auf der Warteschlange des Helfers, nur die Rückfrage auf dem Hauptthread. So friert
+    /// das Menü nicht ein, und der Helfer wartet nicht auf den Dialog.
+    @objc func allePacken() {
+        guard !allePackenLaeuft else { return }
+        guard !beobachtet.isEmpty else {
+            _ = hinweis(L("Beobachtet keinen Ordner"), L("Schalte zuerst in den Einstellungen „Google Drive beobachten“ ein."))
+            return
+        }
+        allePackenLaeuft = true
+        helfer.q.async {
+            let liste = helfer.suchePakete()
+            DispatchQueue.main.async {
+                guard self.allePackenFrage(liste) else { self.allePackenLaeuft = false; return }
+                helfer.q.async {
+                    _ = helfer.packeAlle(liste.pakete.map(\.pfad))
+                    DispatchQueue.main.async { self.allePackenLaeuft = false }
+                }
+            }
+        }
+    }
+
+    /// Zeigt die gefundenen Projekte. true heißt: packen.
+    func allePackenFrage(_ l: Helfer.Packliste) -> Bool {
+        if let g = l.grund {
+            _ = hinweis(L("Logic antwortet nicht"), g)
+            return false
+        }
+        let offen = l.offen.isEmpty ? nil : L("In Logic offen und deshalb übersprungen: \(namensListe(l.offen, hoechstens: 10)).")
+        let n = l.pakete.count
+        guard n > 0 else {
+            _ = offen == nil ? hinweis(L("Alle Projekte in deinem Drive-Ordner sind schon gepackt."), "")
+                             : hinweis(L("Alle anderen Projekte in deinem Drive-Ordner sind schon gepackt."), offen!)
+            return false
+        }
+        var zeilen = l.pakete.prefix(10).map { "• " + $0.name }
+        if n > 10 { zeilen.append(L("und \(n - 10) weitere")) }
+        var text = zeilen.joined(separator: "\n")
+        if let offen { text += "\n\n" + offen }
+        text += "\n\n" + L("Die Originale kommen in den Sicherungsordner, sobald die Zips hochgeladen sind.")
+        return hinweis(n == 1 ? L("1 Projekt jetzt packen?") : L("\(n) Projekte jetzt packen?"), text, knopf: L("Packen"), nein: L("Abbrechen"))
+    }
+
     /// Die Sprache des Macs gilt, solange hier nichts anderes gewählt ist. Eine Wahl steht als AppleLanguages in den
     /// Einstellungen der App: So schaltet macOS auch Leserichtung und eigene Dialoge mit um.
     var sprachWahl: String {
@@ -3331,6 +3581,35 @@ case "--packe-ungepackt":
     }
     print("FEHLER \(ergebnis.text)")
     exit(1)
+case "--packe-alle":
+    // Der Menüpunkt „Jetzt alle Projekte packen“ ohne Fenster: ohne --ja nur die Liste, mit --ja wird gepackt.
+    // Läuft die App schon, führt sie die Aufträge: Dann entstehen nur die Zips, und die Originale bleiben liegen.
+    protokollAufStdout = false
+    let packen = argumente.contains("--ja")
+    let eigen = packen && sperreHolen()
+    var code: Int32 = 0
+    helfer.q.sync {
+        helfer.lade()
+        if !eigen { helfer.speichernGesperrt = true }
+        let liste = helfer.suchePakete()
+        if let g = liste.grund {
+            print("FEHLER \(g)")
+            code = 1
+        } else if !packen {
+            print("GEFUNDEN \(liste.pakete.count)")
+            for p in liste.pakete { print("PAKET \(p.pfad)") }
+            for n in liste.offen { print("OFFEN \(n)") }
+        } else {
+            let r = helfer.packeAlle(liste.pakete.map(\.pfad), auftragErlaubt: eigen)
+            helfer.sichere()
+            print("GEPACKT \(r.zips.count)")
+            for z in r.zips { print("ZIP \(z)") }
+            for n in r.offen { print("OFFEN \(n)") }
+            for f in r.fehler { print("FEHLER \(f.name): \(f.grund)") }
+            if !r.fehler.isEmpty { code = 1 }
+        }
+    }
+    exit(code)
 case "--einpacken-bild":
     // Nur zum Prüfen der Gestaltung: --einpacken-bild <Datei.png> [hell|dunkel]
     guard argumente.count >= 2 else { print(L("Aufruf: --einpacken-bild <Datei.png> [hell|dunkel]")); exit(2) }

@@ -1015,6 +1015,33 @@
 
 /* 0.9.1 – Drive lädt das Original noch hoch */
 "Drive lädt das Original von %@ noch hoch, das Aufräumen wartet" = "Drive is still uploading the original of %@, cleanup is waiting";
-"Google Drive lädt das Original noch hoch, ich warte" = "Google Drive is still uploading the original, waiting";
 "Google Drive ist mit dem Original fertig, gleich wird aufgeräumt" = "Google Drive has finished the original, cleaning up shortly";
-"„%@“: Google Drive lädt das Original seit über einer Stunde hoch. Ich räume es erst weg, wenn Drive damit fertig ist. Die Zip liegt schon in Drive." = "“%@”: Google Drive has been uploading the original for over an hour. I’ll only move it once Drive is done. The zip is already in Drive.";
+
+/* 0.9.3: Frist für das Original, später Start, alle Projekte packen */
+"1 Minute" = "1 minute";
+"%@ Minuten" = "%@ minutes";
+"„%@“" = "“%@”";
+"%@ war beim Start noch nicht gesichert (zuletzt geändert %@) und wird nachgeholt" = "%@ was not backed up yet at launch (last changed %@) and is being packed now";
+"Die Aufnahme „%@“ war noch nicht gesichert. Logic2Drive holt das jetzt nach." = "The recording “%@” was not backed up yet. Logic2Drive is taking care of it now.";
+"%@ Aufnahmen waren noch nicht gesichert: %@. Logic2Drive holt das jetzt nach." = "%@ recordings were not backed up yet: %@. Logic2Drive is taking care of it now.";
+"%@ ist nicht vollständig auf diesem Mac und wird nicht gepackt" = "%@ is not completely on this Mac and will not be packed";
+"Kein Projekt gepackt." = "No project packed.";
+"1 Projekt gepackt." = "1 project packed.";
+"%@ Projekte gepackt." = "%@ projects packed.";
+"Übersprungen, weil in Logic offen: %@." = "Skipped because open in Logic: %@.";
+"Nicht gepackt: %@. Der Grund steht im Protokoll." = "Not packed: %@. The reason is in the log.";
+"Die Originale kommen in den Sicherungsordner, sobald die Zips hochgeladen sind." = "The originals move to the backup folder once the zips are uploaded.";
+"Die Originale bleiben liegen, weil gerade eine andere Instanz von Logic2Drive die Aufträge führt." = "The originals stay where they are, because another instance of Logic2Drive is handling the jobs right now.";
+"Google Drive lädt das Original noch hoch, ich warte noch höchstens %@" = "Google Drive is still uploading the original, waiting %@ more at most";
+"Drive hat das Original von %@ nach %@ nicht fertig hochgeladen. Die Zip ist bestätigt in Drive, das Original kommt jetzt in den Sicherungsordner." = "Drive did not finish uploading the original of %@ within %@. The zip is confirmed in Drive, the original now moves to the backup folder.";
+"Das ungepackte Original hat Google Drive nach %@ nicht fertig hochgeladen, es liegt jetzt im Sicherungsordner (%@)." = "Google Drive did not finish uploading the unpacked original within %@, it is now in the backup folder (%@).";
+"Jetzt alle Projekte packen" = "Pack All Projects Now";
+"Schalte zuerst in den Einstellungen „Google Drive beobachten“ ein." = "First turn on “Watch Google Drive” in Settings.";
+"Logic antwortet nicht" = "Logic is not responding";
+"In Logic offen und deshalb übersprungen: %@." = "Open in Logic and therefore skipped: %@.";
+"Alle Projekte in deinem Drive-Ordner sind schon gepackt." = "All projects in your Drive folder are already packed.";
+"Alle anderen Projekte in deinem Drive-Ordner sind schon gepackt." = "All other projects in your Drive folder are already packed.";
+"und %@ weitere" = "and %@ more";
+"1 Projekt jetzt packen?" = "Pack 1 project now?";
+"%@ Projekte jetzt packen?" = "Pack %@ projects now?";
+"Packen" = "Pack";

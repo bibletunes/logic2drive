@@ -3,7 +3,7 @@
 A small macOS menu bar app that keeps Logic Pro projects in Google Drive as
 zip files, and opens those zips in Logic with a double-click.
 
-**Status: early version (0.9.2). It has been tested on one Mac with test
+**Status: early version (0.9.3). It has been tested on one Mac with test
 projects and runs on a second one with real projects since 25 Nov 2026. Read "Known limitations" and "Not yet
 tested" before you rely on it.**
 
@@ -65,13 +65,36 @@ packing and unpacking so that nobody has to think about it.
 - **Waiting for Drive before cleaning up (0.9.1):** after the zip's upload
   is confirmed, the original package moves to the backup folder. If Drive is
   itself still uploading that package, Logic2Drive waits until Drive is done
-  plus 30 seconds, and tells you after an hour. Taking the package away in
+  plus 30 seconds, but no longer than 30 minutes (see below). Taking the package away in
   mid-upload made Drive report "Upload finished before it could be
   cancelled" and "Unsynced items" (seen on macOS 14, where Drive uploads
   packages normally). The exception is the stuck upload this app exists
   for: Drive then puts an empty file under the original name next to the
   renamed folder ("Name 2.logicx") and reports "uploading" for ever. There
   is nothing to wait for, so the original is moved away at once.
+- **A limit for that wait (0.9.3):** on a studio Mac (22 Dec 2026) Drive kept
+  reporting "uploading" for a package that was not renamed and had no empty
+  file next to it, and nothing ever arrived in the cloud. Logic2Drive waited
+  for ever and said so every hour. Now it waits 30 minutes at most
+  (`originalFristSekunden` in `einstellungen.json`, 1800 by default; time the
+  Mac spends asleep does not count) and then moves the original to the
+  backup folder. The zip is always confirmed in Drive by then. The menu shows
+  how long it will still wait. The usual notification at the end adds
+  that Drive did not finish and where the original is now; there are no
+  hourly notices any more.
+- **Renamed packages (0.9.3):** when Drive renames a package to
+  "Name 2.logicx" and leaves an empty "Name.logicx", the zip gets the
+  original name. This now also works if Logic2Drive was not running when it
+  happened and the project was saved again afterwards: the original name is
+  read from the mark macOS leaves on the package
+  (`com.apple.fileprovider.before-bounce`), or recognised by the shared
+  creation time.
+- **Late start (0.9.3):** if the first pass after launch finds packages that
+  were last changed more than 10 minutes ago (`spaetSekunden`, 600 by
+  default) and have no zip yet, one notification names them and says that
+  they are being packed now. This makes it noticeable that the app was
+  not running during a recording. Packages that are open in Logic, that
+  already have their zip next to them or that are below `Aussortiert` do not count.
 - **Opening:** `Name.logicx.zip` is unpacked to `~/Music/Logic/In Arbeit` and
   opened in Logic. While it is open, a lock file `Name.logicx.inarbeit` sits
   next to the zip in Drive so that others can see it is in use.
@@ -141,6 +164,25 @@ open it. Logic2Drive turns both forms into `Name.logicx.zip` next to them.
 - **Names:** everything after `.logicx` is dropped (`Name.logicx.pkgf`,
   `Name.logicx-Mac Studio`), then the naming rule above applies. A taken name
   gives a "Stand" zip; nothing is overwritten.
+
+## Pack all projects now (0.9.3)
+
+The menu item "Jetzt alle Projekte packen" searches the watched folders for
+Logic packages that are completely on this Mac and have no zip next to them
+yet, for example projects that were saved on the desktop and dragged into the
+Drive folder days later, or packages whose upload hangs. It shows the list
+and, once you confirm, packs them right away, without the quiet period and
+without waiting for Drive.
+
+- Projects that are open in Logic are skipped and named.
+- Folders called `Aussortiert`, placeholders and packages that are only partly
+  downloaded are left out. The switch for unpacked projects does not matter
+  here. Single archive files are not included; use "Ungepacktes Projekt
+  einpacken …" for those.
+- The originals move to the backup folder once the upload of their zip is
+  confirmed, as always. Nothing is deleted.
+- One notification at the end says how many were packed, which were skipped
+  and which failed (the reason is in the log).
 
 ## Install
 
@@ -293,6 +335,7 @@ icon and app icon), `update.swift` (updates), `texte.swift` (languages). Identif
 | `--oeffne <zip> [--trotzdem]` | hands a zip to the running app |
 | `--trocken <folder …>` | only lists which projects it would pack |
 | `--packe-ungepackt <path>` | packs an unpacked project by hand, without the window; line 1 is `OK <zip>` or `FEHLER <reason>` (exit 0/1). If the app is running, only the zip is created |
+| `--packe-alle [--ja]` | "Pack all projects now" without the menu. Alone it only lists: `GEFUNDEN <n>`, then `PAKET <path>` and `OFFEN <name>` lines. With `--ja` it packs and prints `GEPACKT <n>`, then `ZIP <path>`, `OFFEN <name>` and `FEHLER <name>: <reason>` lines (exit 1 if anything failed). If the app is running, only the zips are created |
 | `--einpacken-bild <file.png> [hell\|dunkel]` | renders the "Ungepacktes Projekt einpacken" window as an image |
 | `--status` | jobs in progress as JSON |
 | `--zuletzt` | the "last thing done" line of the menu |
@@ -308,6 +351,14 @@ notifications, `LOGIC2DRIVE_SPRACHE=de|en|fr|ar|fa` forces a language,
 `LOGIC2DRIVE_UNGEPACKT_AUTO=0|1` overrides the switch for unpacked projects
 (for tests).
 
+Two more variables exist only for the tests and change nothing when they are
+not set. `LOGIC2DRIVE_TEST_UPLOAD=<folder>` replaces what Drive reports about
+a file: if `<folder>/<file name>` exists, its first line (`hoch`, `laedt` or
+`fehler <text>`) counts. `LOGIC2DRIVE_TEST_LOGIC_OFFEN="Name A,Name B"` names
+the projects that count as open in Logic (empty: none), and Logic is not
+asked. Never set them for the app you work with: a false `hoch` would let
+originals move away before their zip is in the cloud.
+
 ## Tests
 
 ```bash
@@ -316,6 +367,9 @@ python3 test/texte.py                 # translations complete?
 zsh -f test/namen.sh <work folder>    # naming rule, about 2 minutes, no Drive, no Logic
 zsh -f test/ungepackt.sh <work folder>   # unpacked projects, about 1 minute, no Drive, no Logic
 zsh -f test/ungepackt-drive.sh <work folder>   # unpacked projects in real Drive, about 15 minutes, opens Logic
+zsh -f test/bounce-nachtraeglich.sh <template.logicx> <work folder>   # renamed packages found late, about 1 minute, no Drive, no Logic
+zsh -f test/original-haengt.sh <template.logicx> <work folder>   # original stuck in upload, late start, about 4 minutes, no Drive, no Logic
+zsh -f test/alle-packen.sh <template.logicx> <work folder>   # pack all projects now, about 2 minutes, no Drive, no Logic
 zsh -f test/pruefung.sh               # bounce check on generated audio, needs ffmpeg
 zsh -f test/installation.sh <work folder>   # installer file, about 3 minutes, no Logic
 zsh -f test/starten.sh                # the full run, see below
@@ -480,6 +534,15 @@ the code. Somebody has to be at the Mac for both:
   folder there. The waiting was seen once: 48 seconds until Drive renamed
   the folder, then the 30 seconds of rest. Whether the Drive messages are gone on a Mac where
   Drive uploads packages normally has not been seen.
+- The changes of 0.9.3 with real Drive and real Logic. `test/original-haengt.sh`
+  (20 of 20), `test/alle-packen.sh` (22 of 22) and
+  `test/bounce-nachtraeglich.sh` (5 of 5) pass in local folders, where the
+  answers of Drive and Logic are simulated. Not seen: what Drive does and
+  which messages it shows when a package it claims to be uploading is moved
+  away after the limit; a really large original on a slow line that needs
+  more than 30 minutes (it is moved away too, the zip is in Drive by then);
+  sleep during the wait; the menu item, its question and the notifications on
+  screen.
 - Unpacked projects (0.9.0). `test/ungepackt.sh` passes (55 of 55) in a
   local folder, also with a real 100 MB archive file from Drive.
   `test/ungepackt-drive.sh` ran once in real Google Drive with Logic

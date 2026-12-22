@@ -1015,6 +1015,33 @@
 
 /* 0.9.1 – Drive lädt das Original noch hoch */
 "Drive lädt das Original von %@ noch hoch, das Aufräumen wartet" = "Drive envoie encore l’original de %@, le rangement attend";
-"Google Drive lädt das Original noch hoch, ich warte" = "Google Drive envoie encore l’original, j’attends";
 "Google Drive ist mit dem Original fertig, gleich wird aufgeräumt" = "Google Drive a terminé l’original, rangement dans un instant";
-"„%@“: Google Drive lädt das Original seit über einer Stunde hoch. Ich räume es erst weg, wenn Drive damit fertig ist. Die Zip liegt schon in Drive." = "« %@ » : Google Drive envoie l’original depuis plus d’une heure. Je ne le range que lorsque Drive aura terminé. Le zip est déjà dans Drive.";
+
+/* 0.9.3: Frist für das Original, später Start, alle Projekte packen */
+"1 Minute" = "1 minute";
+"%@ Minuten" = "%@ minutes";
+"„%@“" = "« %@ »";
+"%@ war beim Start noch nicht gesichert (zuletzt geändert %@) und wird nachgeholt" = "%@ n’était pas encore sauvegardé au démarrage (dernière modification %@), compression en cours de rattrapage";
+"Die Aufnahme „%@“ war noch nicht gesichert. Logic2Drive holt das jetzt nach." = "L’enregistrement « %@ » n’était pas encore sauvegardé. Logic2Drive s’en occupe maintenant.";
+"%@ Aufnahmen waren noch nicht gesichert: %@. Logic2Drive holt das jetzt nach." = "%@ enregistrements n’étaient pas encore sauvegardés : %@. Logic2Drive s’en occupe maintenant.";
+"%@ ist nicht vollständig auf diesem Mac und wird nicht gepackt" = "%@ n’est pas entièrement sur ce Mac et ne sera pas compressé";
+"Kein Projekt gepackt." = "Aucun projet compressé.";
+"1 Projekt gepackt." = "1 projet compressé.";
+"%@ Projekte gepackt." = "%@ projets compressés.";
+"Übersprungen, weil in Logic offen: %@." = "Ignorés car ouverts dans Logic : %@.";
+"Nicht gepackt: %@. Der Grund steht im Protokoll." = "Non compressés : %@. La raison se trouve dans le journal.";
+"Die Originale kommen in den Sicherungsordner, sobald die Zips hochgeladen sind." = "Les originaux vont dans le dossier de sauvegarde dès que les zips sont envoyés.";
+"Die Originale bleiben liegen, weil gerade eine andere Instanz von Logic2Drive die Aufträge führt." = "Les originaux restent en place, car une autre instance de Logic2Drive gère les tâches en ce moment.";
+"Google Drive lädt das Original noch hoch, ich warte noch höchstens %@" = "Google Drive envoie encore l’original, j’attends encore %@ au maximum";
+"Drive hat das Original von %@ nach %@ nicht fertig hochgeladen. Die Zip ist bestätigt in Drive, das Original kommt jetzt in den Sicherungsordner." = "Drive n’a pas fini d’envoyer l’original de %@ en %@. Le zip est confirmé dans Drive, l’original va maintenant dans le dossier de sauvegarde.";
+"Das ungepackte Original hat Google Drive nach %@ nicht fertig hochgeladen, es liegt jetzt im Sicherungsordner (%@)." = "Google Drive n’a pas fini d’envoyer l’original non compressé en %@, il se trouve maintenant dans le dossier de sauvegarde (%@).";
+"Jetzt alle Projekte packen" = "Compresser tous les projets maintenant";
+"Schalte zuerst in den Einstellungen „Google Drive beobachten“ ein." = "Active d’abord « Surveiller Google Drive » dans les réglages.";
+"Logic antwortet nicht" = "Logic ne répond pas";
+"In Logic offen und deshalb übersprungen: %@." = "Ouverts dans Logic et donc ignorés : %@.";
+"Alle Projekte in deinem Drive-Ordner sind schon gepackt." = "Tous les projets de ton dossier Drive sont déjà compressés.";
+"Alle anderen Projekte in deinem Drive-Ordner sind schon gepackt." = "Tous les autres projets de ton dossier Drive sont déjà compressés.";
+"und %@ weitere" = "et %@ autres";
+"1 Projekt jetzt packen?" = "Compresser 1 projet maintenant ?";
+"%@ Projekte jetzt packen?" = "Compresser %@ projets maintenant ?";
+"Packen" = "Compresser";

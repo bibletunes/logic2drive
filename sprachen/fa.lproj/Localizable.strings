@@ -1015,6 +1015,33 @@
 
 /* 0.9.1 – Drive lädt das Original noch hoch */
 "Drive lädt das Original von %@ noch hoch, das Aufräumen wartet" = "Drive هنوز نسخهٔ اصلی %@ را بارگذاری می‌کند، مرتب‌سازی منتظر می‌ماند";
-"Google Drive lädt das Original noch hoch, ich warte" = "Google Drive هنوز نسخهٔ اصلی را بارگذاری می‌کند، منتظر می‌مانم";
 "Google Drive ist mit dem Original fertig, gleich wird aufgeräumt" = "Google Drive کار نسخهٔ اصلی را تمام کرد، به‌زودی مرتب می‌شود";
-"„%@“: Google Drive lädt das Original seit über einer Stunde hoch. Ich räume es erst weg, wenn Drive damit fertig ist. Die Zip liegt schon in Drive." = "«%@»: Google Drive بیش از یک ساعت است که نسخهٔ اصلی را بارگذاری می‌کند. فقط وقتی Drive تمام کرد آن را جابه‌جا می‌کنم. فایل zip از قبل در Drive است.";
+
+/* 0.9.3: Frist für das Original, später Start, alle Projekte packen */
+"1 Minute" = "1 دقیقه";
+"%@ Minuten" = "%@ دقیقه";
+"„%@“" = "«%@»";
+"%@ war beim Start noch nicht gesichert (zuletzt geändert %@) und wird nachgeholt" = "%@ هنگام شروع هنوز پشتیبان نداشت (آخرین تغییر %@) و اکنون جبران می‌شود";
+"Die Aufnahme „%@“ war noch nicht gesichert. Logic2Drive holt das jetzt nach." = "ضبط «%@» هنوز پشتیبان نداشت. Logic2Drive اکنون این کار را انجام می‌دهد.";
+"%@ Aufnahmen waren noch nicht gesichert: %@. Logic2Drive holt das jetzt nach." = "%@ ضبط هنوز پشتیبان نداشتند: %@. Logic2Drive اکنون این کار را انجام می‌دهد.";
+"%@ ist nicht vollständig auf diesem Mac und wird nicht gepackt" = "%@ کامل روی این Mac نیست و فشرده نمی‌شود";
+"Kein Projekt gepackt." = "هیچ پروژه‌ای فشرده نشد.";
+"1 Projekt gepackt." = "1 پروژه فشرده شد.";
+"%@ Projekte gepackt." = "%@ پروژه فشرده شد.";
+"Übersprungen, weil in Logic offen: %@." = "رد شد، چون در Logic باز است: %@.";
+"Nicht gepackt: %@. Der Grund steht im Protokoll." = "فشرده نشد: %@. دلیل در گزارش آمده است.";
+"Die Originale kommen in den Sicherungsordner, sobald die Zips hochgeladen sind." = "وقتی فایل‌های zip بارگذاری شدند، نسخه‌های اصلی به پوشه‌ی پشتیبان می‌روند.";
+"Die Originale bleiben liegen, weil gerade eine andere Instanz von Logic2Drive die Aufträge führt." = "نسخه‌های اصلی سر جایشان می‌مانند، چون نمونه‌ی دیگری از Logic2Drive الان کارها را پیش می‌برد.";
+"Google Drive lädt das Original noch hoch, ich warte noch höchstens %@" = "Google Drive هنوز نسخه‌ی اصلی را بارگذاری می‌کند، حداکثر %@ دیگر منتظر می‌مانم";
+"Drive hat das Original von %@ nach %@ nicht fertig hochgeladen. Die Zip ist bestätigt in Drive, das Original kommt jetzt in den Sicherungsordner." = "Drive بارگذاری نسخه‌ی اصلی %@ را در %@ تمام نکرد. وجود zip در Drive تأیید شده است و نسخه‌ی اصلی اکنون به پوشه‌ی پشتیبان می‌رود.";
+"Das ungepackte Original hat Google Drive nach %@ nicht fertig hochgeladen, es liegt jetzt im Sicherungsordner (%@)." = "Google Drive بارگذاری نسخه‌ی اصلی فشرده‌نشده را در %@ تمام نکرد، این نسخه اکنون در پوشه‌ی پشتیبان است (%@).";
+"Jetzt alle Projekte packen" = "همین حالا همه‌ی پروژه‌ها را فشرده کن";
+"Schalte zuerst in den Einstellungen „Google Drive beobachten“ ein." = "اول در تنظیمات «زیر نظر گرفتن Google Drive» را روشن کن.";
+"Logic antwortet nicht" = "Logic پاسخ نمی‌دهد";
+"In Logic offen und deshalb übersprungen: %@." = "در Logic باز است و برای همین رد شد: %@.";
+"Alle Projekte in deinem Drive-Ordner sind schon gepackt." = "همه‌ی پروژه‌های پوشه‌ی Drive تو از قبل فشرده شده‌اند.";
+"Alle anderen Projekte in deinem Drive-Ordner sind schon gepackt." = "همه‌ی پروژه‌های دیگر پوشه‌ی Drive تو از قبل فشرده شده‌اند.";
+"und %@ weitere" = "و %@ مورد دیگر";
+"1 Projekt jetzt packen?" = "1 پروژه همین حالا فشرده شود؟";
+"%@ Projekte jetzt packen?" = "%@ پروژه همین حالا فشرده شود؟";
+"Packen" = "فشرده کن";
