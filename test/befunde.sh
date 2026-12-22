@@ -257,7 +257,10 @@ if [[ -d ${IC:h} ]]; then
   # Seit 0.9.0 packt der Schalter „Ungepackte Projekte automatisch einpacken“ auch ein unberührtes Projekt ein.
   # Die Regel „erst nach der Arbeit in Logic“ gilt nur noch mit ausgeschaltetem Schalter; T30b prüft ihn eingeschaltet.
   export LOGIC2DRIVE_UNGEPACKT_AUTO=0
-  ditto "$V" "$T/x/Helfer-Test-Z.logicx"; mv "$T/x/Helfer-Test-Z.logicx" "$IC/"; sleep 40
+  # Nicht starr warten: Am 22.12.2026 war iCloud nach 40 Sekunden noch nicht fertig, das Paket galt als hängend
+  # und wurde nach der alten Regel sofort eingepackt. Der Schritt prüft aber den Fall „liegt sauber in der Cloud“.
+  sauberIC() { "$B" --trocken "$IC" 2>/dev/null | grep -q 'würde einpacken: 0'; }
+  ditto "$V" "$T/x/Helfer-Test-Z.logicx"; mv "$T/x/Helfer-Test-Z.logicx" "$IC/"; sleep 5; warte 'sauberIC' 300
   merke; neustart; sleep 20
   pruefe "unberührtes Projekt in der Cloud bleibt liegen" '[[ -d $IC/Helfer-Test-Z.logicx && ! -e $IC/Helfer-Test-Z.logicx.zip ]] && leer'
   open -g -b com.apple.logic10 "$IC/Helfer-Test-Z.logicx"; warte 'inLogic Helfer-Test-Z' 60
@@ -270,7 +273,7 @@ if [[ -d ${IC:h} ]]; then
   pruefe "Paket liegt in der Sicherung, nicht mehr in der Cloud" '[[ ! -d $IC/Helfer-Test-Z.logicx && -n $(print -l "$T"/sicherung/*/Helfer-Test-Z.logicx) ]]'
   print -r -- "T30b Schalter ein: Projekt, das die Cloud normal hochlädt, wird auch unberührt eingepackt (0.9.0)"
   stopp; export LOGIC2DRIVE_UNGEPACKT_AUTO=1
-  ditto "$V" "$T/x/Helfer-Test-Y.logicx"; mv "$T/x/Helfer-Test-Y.logicx" "$IC/"; sleep 40
+  ditto "$V" "$T/x/Helfer-Test-Y.logicx"; mv "$T/x/Helfer-Test-Y.logicx" "$IC/"; sleep 5; warte 'sauberIC' 300
   merke; neustart
   warte '[[ -f $IC/Helfer-Test-Y.logicx.zip && ! -d $IC/Helfer-Test-Y.logicx ]] && leer' 200
   pruefe "wird eingepackt, ohne dass es in Logic offen war" '[[ -f $IC/Helfer-Test-Y.logicx.zip ]] && seit "Helfer-Test-Y.logicx lag ungepackt in Google Drive und wird eingepackt"'
