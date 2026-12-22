@@ -122,6 +122,24 @@ func istOrdner(_ s: stat) -> Bool { (s.st_mode & S_IFMT) == S_IFDIR }
 func istDatei(_ s: stat) -> Bool { (s.st_mode & S_IFMT) == S_IFREG }
 func istDataless(_ s: stat) -> Bool { (s.st_flags & datalessFlag) != 0 }
 func aenderungszeit(_ s: stat) -> Double { Double(s.st_mtimespec.tv_sec) + Double(s.st_mtimespec.tv_nsec) / 1e9 }
+func anlagezeit(_ s: stat) -> Double { Double(s.st_birthtimespec.tv_sec) + Double(s.st_birthtimespec.tv_nsec) / 1e9 }
+
+/// Der Name, den ein Paket hatte, bevor macOS (File Provider von Google Drive) es wegen eines gleichnamigen
+/// Eintrags umbenannt hat („Folge 1.logicx“ wird „Folge 1 2.logicx“). macOS merkt ihn am Paket selbst. Ohne
+/// Endung, nil wenn das Paket nie umbenannt wurde. (Mac Studio, 21.12.2026: acht Aufnahmen, Helfer lief nicht.)
+func nameVorUmbenennung(_ p: String) -> String? {
+    for schluessel in ["com.apple.fileprovider.before-bounce#PX", "com.apple.fileprovider.before-bounce"] {
+        let n = getxattr(p, schluessel, nil, 0, 0, 0)
+        guard n > 0, n < 1024 else { continue }
+        var puffer = [UInt8](repeating: 0, count: n)
+        guard getxattr(p, schluessel, &puffer, n, 0, 0) == n else { continue }
+        while puffer.last == 0 { puffer.removeLast() }
+        guard let text = String(bytes: puffer, encoding: .utf8) else { continue }
+        let k = dokName((text as NSString).lastPathComponent)
+        if !k.isEmpty, !k.contains("/") { return k }
+    }
+    return nil
+}
 func letzter(_ p: String) -> String { (p as NSString).lastPathComponent }
 
 /// Projektname ohne Endung: Logic nennt Dokumente je nach Finder-Einstellung mit oder ohne `.logicx`.
@@ -1438,16 +1456,28 @@ final class Helfer {
             let s = "\(ordner)/\(k).logicx"
             if let i = info(s), istDatei(i), i.st_size == 0 { return (k, s) }
         }
-        // 2. Sonst: Drive legt die leere Datei im selben Moment an, in dem es das Paket umbenennt. Beide tragen dann
-        //    dasselbe Änderungsdatum und dieselbe Statuszeit (gemessen 23.11.2026). Nur ein eindeutiger Treffer zählt.
+        // 2. macOS hat den alten Namen am Paket vermerkt. Das gilt auch, wenn der Helfer beim Umbenennen nicht lief
+        //    und das Projekt danach noch einmal gesichert wurde (0.9.3, Mac Studio 21.12.2026).
+        if let k = nameVorUmbenennung(p), k != voll, ohneZaehler(voll) == k {
+            let s = "\(ordner)/\(k).logicx"
+            if let i = info(s) {
+                if istDatei(i), i.st_size == 0 { return (k, s) }
+            } else {
+                return (k, nil)
+            }
+        }
+        // 3. Sonst: Drive legt die leere Datei im selben Moment an, in dem es das Paket umbenennt. Beide tragen dann
+        //    dasselbe Änderungsdatum und dieselbe Statuszeit (gemessen 23.11.2026) – oder, wenn das Projekt danach
+        //    noch einmal gesichert wurde, wenigstens denselben Anlagezeitpunkt. Nur ein eindeutiger Treffer zählt.
         let stamm = ohneZaehler(voll)
         guard stamm != voll, let namen = try? fm.contentsOfDirectory(atPath: ordner) else { return (voll, nil) }
         let treffer = namen.compactMap { n -> String? in
             guard n.hasSuffix(".logicx") else { return nil }
             let k = String(n.dropLast(".logicx".count))
             guard k != voll, ohneZaehler(k) == stamm, let i = info(ordner + "/" + n), istDatei(i), i.st_size == 0,
-                  abs(aenderungszeit(i) - aenderungszeit(paket)) < 1,
-                  abs(Int(i.st_ctimespec.tv_sec) - Int(paket.st_ctimespec.tv_sec)) < 2 else { return nil }
+                  (abs(aenderungszeit(i) - aenderungszeit(paket)) < 1
+                    && abs(Int(i.st_ctimespec.tv_sec) - Int(paket.st_ctimespec.tv_sec)) < 2)
+                    || (k == stamm && abs(anlagezeit(i) - anlagezeit(paket)) < 2) else { return nil }
             return k
         }
         if treffer.count == 1 { return (treffer[0], "\(ordner)/\(treffer[0]).logicx") }
@@ -1740,7 +1770,12 @@ final class Helfer {
     /// neben den umbenannten Ordner legt (siehe basisUndStub). Ein Paket, das Drive normal hochlädt, hat sie nicht.
     func driveHaengt(_ a: Auftrag, paket: String) -> Bool {
         let ordner = (paket as NSString).deletingLastPathComponent
-        for s in [a.stub, "\(ordner)/\(a.name).logicx"].compactMap({ $0 }) where s != paket {
+        // Auch der Name ohne Zähler und der von macOS vermerkte alte Name zählen: Ein Auftrag aus der Zeit vor
+        // 0.9.3 heißt selbst „Name 2“ und hat keinen Stub, sein Paket hängt trotzdem (Mac Studio, 21.12.2026).
+        let eigener = dokName(letzter(paket))
+        var namen = [a.name, ohneZaehler(a.name), ohneZaehler(eigener)]
+        if let k = nameVorUmbenennung(paket) { namen.append(k) }
+        for s in [a.stub].compactMap({ $0 }) + namen.map({ "\(ordner)/\($0).logicx" }) where s != paket {
             if let i = info(s), istDatei(i), i.st_size == 0 { return true }
         }
         return false
