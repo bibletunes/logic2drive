@@ -27,7 +27,12 @@ cp -R "$V" "$D/Folge B 2.logicx"
 xattr -w 'com.apple.fileprovider.before-bounce#PX' 'Folge B.logicx' "$D/Folge B 2.logicx" || print -r -- "  Hinweis: Vermerk ließ sich nicht setzen"
 # Gegenprobe C: ein eigenständiges „Interview 2“ ohne leere Datei daneben behält seinen Namen.
 cp -R "$V" "$D/Interview 2.logicx"
+# Gegenprobe D: „Folge D“ wurde umbenannt (Paket „Folge D 2“, leere Datei daneben). Später kommt ein eigenständiges
+# „Folge D 7“ dazu, das dieselbe Anlagezeit trägt, weil es eine Kopie derselben Vorlage ist (Gesamttest T13,
+# 23.12.2026). Es ist jünger als die leere Datei und gehört nicht zu ihr.
+ditto "$V" "$D/Folge D 2.logicx"; : > "$D/Folge D.logicx"; touch -r "$V" "$D/Folge D.logicx"
 sleep 4
+ditto "$V" "$D/Folge D 7.logicx"; print -r -- eigen > "$D/Folge D 7.logicx/Resources/eigenstaendig.txt"
 : > "$D/Folge B.logicx"
 for p in "$D/Folge A 2.logicx" "$D/Folge B 2.logicx"; do
   print -r -- x > "$p/Resources/zweites-sichern.txt"; touch "$p"
@@ -36,13 +41,16 @@ done
 "$B" --lauf > "$T/helfer.out" 2>&1 &
 HP=$!
 trap 'kill $HP 2>/dev/null' EXIT
-warte '[[ -n "$(print -l "$D"/Folge\ A*.zip(N))" && -n "$(print -l "$D"/Folge\ B*.zip(N))" && -n "$(print -l "$D"/Interview*.zip(N))" ]]' 90
+warte '[[ -n "$(print -l "$D"/Folge\ A*.zip(N))" && -n "$(print -l "$D"/Folge\ B*.zip(N))" && -n "$(print -l "$D"/Interview*.zip(N))" && $(print -l "$D"/Folge\ D*.zip(N) | wc -l) -ge 2 ]]' 90
 print -r -- "Im Ordner:"; ls -1 "$D" | sed 's/^/    /'
 pruefe "A: Zip trägt den ursprünglichen Namen" '[[ -f "$D/Folge A.logicx.zip" && ! -e "$D/Folge A 2.logicx.zip" ]]'
 pruefe "A: Paket in der Zip heißt Folge A.logicx" 'drin "$D/Folge A.logicx.zip" "Folge A.logicx/Resources/" && ! drin "$D/Folge A.logicx.zip" "Folge A 2.logicx"'
 pruefe "B: Zip trägt den ursprünglichen Namen" '[[ -f "$D/Folge B.logicx.zip" && ! -e "$D/Folge B 2.logicx.zip" ]]'
 pruefe "B: Paket in der Zip heißt Folge B.logicx" 'drin "$D/Folge B.logicx.zip" "Folge B.logicx/Resources/"'
 pruefe "C: eigenständiges Interview 2 behält seinen Namen" '[[ -f "$D/Interview 2.logicx.zip" ]]'
+pruefe "D: umbenanntes Paket trägt den ursprünglichen Namen" '[[ -f "$D/Folge D.logicx.zip" ]] && ! drin "$D/Folge D.logicx.zip" eigenstaendig.txt'
+pruefe "D: eigenständiges Folge D 7 behält seinen Namen" '[[ -f "$D/Folge D 7.logicx.zip" ]] && drin "$D/Folge D 7.logicx.zip" "Folge D 7.logicx/Resources/eigenstaendig.txt"'
+pruefe "D: keine zweite Fassung von Folge D" '[[ -z "$(print -l "$D"/Folge\ D\ –*.zip(N))" ]]'
 grep -E "Eingepackt|Leere Datei|genommen|Abgelegt" "$DATEN/protokoll.log" | sed 's/^/    /'
 print -r -- "Ergebnis: $ok ok, $schlecht Fehler"
 (( schlecht == 0 ))

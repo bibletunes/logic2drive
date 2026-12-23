@@ -1560,16 +1560,23 @@ final class Helfer {
         // 3. Sonst: Drive legt die leere Datei im selben Moment an, in dem es das Paket umbenennt. Beide tragen dann
         //    dasselbe Änderungsdatum und dieselbe Statuszeit (gemessen 23.11.2026) – oder, wenn das Projekt danach
         //    noch einmal gesichert wurde, wenigstens denselben Anlagezeitpunkt. Nur ein eindeutiger Treffer zählt.
+        //    Die Anlagezeit allein reicht nicht: Kopien desselben Projekts tragen sie alle, auch ein eigenständiges
+        //    „Name 7“ neben der leeren Datei „Name“ (Gesamttest T13, 23.12.2026). Deshalb muss das Paket älter sein
+        //    als die leere Datei (kleinere Dateinummer), und die leere Datei darf nicht schon zum Auftrag eines
+        //    anderen Pakets gehören.
         let stamm = ohneZaehler(voll)
         guard stamm != voll, let namen = try? fm.contentsOfDirectory(atPath: ordner) else { return (voll, nil) }
+        let nummer = UInt64(paket.st_ino)
         let treffer = namen.compactMap { n -> String? in
             guard n.hasSuffix(".logicx") else { return nil }
             let k = String(n.dropLast(".logicx".count))
-            guard k != voll, ohneZaehler(k) == stamm, let i = info(ordner + "/" + n), istDatei(i), i.st_size == 0,
-                  (abs(aenderungszeit(i) - aenderungszeit(paket)) < 1
-                    && abs(Int(i.st_ctimespec.tv_sec) - Int(paket.st_ctimespec.tv_sec)) < 2)
-                    || (k == stamm && abs(anlagezeit(i) - anlagezeit(paket)) < 2) else { return nil }
-            return k
+            let s = ordner + "/" + n
+            guard k != voll, ohneZaehler(k) == stamm, let i = info(s), istDatei(i), i.st_size == 0 else { return nil }
+            if abs(aenderungszeit(i) - aenderungszeit(paket)) < 1
+                && abs(Int(i.st_ctimespec.tv_sec) - Int(paket.st_ctimespec.tv_sec)) < 2 { return k }
+            let vergeben = auftraege.contains { $0.art == "ablage" && $0.stub == s && ($0.paketInode.map { $0 != nummer } ?? ($0.paket != p)) }
+            if k == stamm, abs(anlagezeit(i) - anlagezeit(paket)) < 2, nummer < UInt64(i.st_ino), !vergeben { return k }
+            return nil
         }
         if treffer.count == 1 { return (treffer[0], "\(ordner)/\(treffer[0]).logicx") }
         return (voll, nil)
