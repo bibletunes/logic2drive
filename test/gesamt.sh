@@ -22,7 +22,10 @@ konfig 0
 export LOGIC2DRIVE_DATEN="$DATEN" LOGIC2DRIVE_STILL=1
 "$B" --lauf > "$T/helfer.out" 2>&1 &
 HP=$!
-trap 'kill $HP 2>/dev/null' EXIT
+# Logic fragt am Ende seines Starts „Wie möchtest du fortfahren?“, wenn dann kein Projekt offen ist. T2 schließt
+# sein Projekt oft vorher; der Dialog hielte danach jeden Schritt mit Logic auf. Siehe startdialog.swift.
+SD=""; [[ -x "$S/e3/startdialog" ]] && { "$S/e3/startdialog" & SD=$!; }
+trap 'kill $HP $SD 2>/dev/null' EXIT
 ok=0; schlecht=0
 pruefe() { if eval "$2"; then print -r -- "  ok: $1"; (( ok++ )); else print -r -- "  FEHLER: $1"; (( schlecht++ )); fi; }
 warte() { local bis=$(( EPOCHSECONDS + $2 )); while (( EPOCHSECONDS < bis )); do eval "$1" && return 0; sleep 1; done; print -r -- "  Zeitüberschreitung bei: $1"; return 1; }
