@@ -35,6 +35,16 @@ schliesse() { /usr/bin/timeout 25 osascript -e 'with timeout of 20 seconds' -e "
 drin() { unzip -Z1 "$1" 2>/dev/null | grep -qF "$2"; }
 Z="$D/Helfer-Test-C.logicx.zip"; M="$D/Helfer-Test-C.logicx.inarbeit"
 
+# Logic vorab starten, damit seine Startdialoge kommen, bevor der erste Schritt ein Projekt öffnet. Trifft ein
+# solcher Dialog mit dem Öffnen zusammen, bekommt ihn das Hilfsprogramm nicht zu fassen (23.12.2026, T3).
+# Nur wenn das Hilfsprogramm läuft: Ohne es bliebe Logic hier schon an seinem Startdialog stehen.
+sleep 1
+if [[ -n $SD ]] && kill -0 $SD 2>/dev/null; then
+  open -g -b com.apple.logic10
+  warte '/usr/bin/timeout 12 osascript -e "tell application id \"com.apple.logic10\" to get name of documents" >/dev/null 2>&1' 120
+  sleep 30
+fi
+
 print -r -- "T1 Ablegen"
 ditto "$V" "$T/x/Helfer-Test-C.logicx"; mv "$T/x/Helfer-Test-C.logicx" "$D/"
 warte '[[ -f $Z && ! -e $D/Helfer-Test-C.logicx && ! -e "$D/Helfer-Test-C 2.logicx" ]] && leer' 180

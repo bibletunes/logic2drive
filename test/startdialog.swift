@@ -30,9 +30,11 @@ func schliesseDialog() -> String? {
     guard let logic = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.logic10").first else { return nil }
     let app = AXUIElementCreateApplication(logic.processIdentifier)
     AXUIElementSetMessagingTimeout(app, 3)
-    // Ein Hinweis während des Starts steht nicht immer in der Fensterliste, wohl aber als Fenster mit dem Fokus.
+    // Ein Hinweis während des Starts steht nicht immer in der Fensterliste, wohl aber als Fenster mit dem Fokus
+    // oder unter den Kindern der App.
     var fenster = wert(app, "AXWindows") as? [AXUIElement] ?? []
-    if let f = wert(app, "AXFocusedWindow") { fenster.append(f as! AXUIElement) }
+    for a in ["AXFocusedWindow", "AXMainWindow"] { if let f = wert(app, a) { fenster.append(f as! AXUIElement) } }
+    fenster += kinder(app)
     for f in fenster where rolle(f) == "AXWindow" {
         let k = kinder(f)
         let knoepfe = k.filter { rolle($0) == "AXButton" }
